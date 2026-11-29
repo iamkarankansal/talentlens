@@ -43,7 +43,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Rate limiting on AI endpoints per client, answered with `429` and `Retry-After`
 - Configurable retries with exponential backoff and connect and read timeouts for calls to the model provider
 - Optional access control: with `AUTH_ENFORCED=true`, write and AI endpoints need a `RECRUITER` or `ADMIN` token
-- Audit log of job changes and application stage changes, with the acting user, readable by admins
+- Audit log of job changes, application stage changes, recruiter notes and application deletions, with the acting user, readable by admins
 - OpenAPI 3 description of the API with a Swagger UI to try it out
 - Correlation IDs: a well-formed `X-Request-Id` is kept (or a UUID generated), echoed in every response and written to every log line for that request
 - Structured JSON logging: `LOG_FORMAT=json` (Elastic Common Schema) or `logstash` writes one JSON object per log line, request id included
@@ -419,7 +419,7 @@ curl -X PUT localhost:8080/api/v1/users/2/role \
   -d '{"role":"RECRUITER"}'
 ```
 
-Creating, updating, deleting and restoring a job, changing its status and moving an application to another stage each write an audit event in the same transaction as the change, so a rejected change leaves no entry. An event records the `action`, the `entityType` (`JOB` or `APPLICATION`) and `entityId`, short `details` such as `OPEN -> CLOSED`, the time, and the acting user's `actorId` and `actorEmail` taken from the bearer token; both are `null` when the request carried no valid token, which can happen while `AUTH_ENFORCED` is off. Admins read the log with `GET /api/v1/audit-events`, filtered by `entityType` and optionally `entityId`, paged and sortable by `id`, `action` or `occurredAt`; without a token it returns `401`, with a non-admin token `403`.
+Creating, updating, deleting and restoring a job, changing its status, moving an application to another stage, adding a note to an application and deleting an application each write an audit event in the same transaction as the change, so a rejected change leaves no entry. An event records the `action`, the `entityType` (`JOB` or `APPLICATION`) and `entityId`, short `details` such as `OPEN -> CLOSED` or, for a deleted application, the candidate, job and last stage, the time, and the acting user's `actorId` and `actorEmail` taken from the bearer token; both are `null` when the request carried no valid token, which can happen while `AUTH_ENFORCED` is off. Admins read the log with `GET /api/v1/audit-events`, filtered by `entityType` and optionally `entityId`, paged and sortable by `id`, `action` or `occurredAt`; without a token it returns `401`, with a non-admin token `403`.
 
 ```bash
 curl "localhost:8080/api/v1/audit-events?entityType=JOB&entityId=1" -H "Authorization: Bearer $ADMIN_TOKEN"
