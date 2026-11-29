@@ -90,6 +90,8 @@ public class ApplicationService {
         getOrThrow(id);
         String author = request.author() == null || request.author().isBlank() ? null : request.author().strip();
         ApplicationNote saved = notes.save(new ApplicationNote(id, author, request.body().strip()));
+        auditService.record(AuditAction.APPLICATION_NOTE_ADDED, AuditService.APPLICATION, id,
+                author == null ? "Note " + saved.getId() : "Note " + saved.getId() + " by " + author);
         return ApplicationNoteResponse.from(saved);
     }
 
@@ -133,7 +135,11 @@ public class ApplicationService {
     }
 
     public void delete(Long id) {
-        repository.delete(getOrThrow(id));
+        Application application = getOrThrow(id);
+        String details = application.getCandidate().getFullName() + " for " + application.getJob().getTitle()
+                + " (" + application.getStatus() + ")";
+        repository.delete(application);
+        auditService.record(AuditAction.APPLICATION_DELETED, AuditService.APPLICATION, id, details);
     }
 
     private Application getOrThrow(Long id) {

@@ -1,11 +1,13 @@
 package com.talentlens.audit;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -133,6 +135,41 @@ class AuditLogApiTests {
                 .andExpect(jsonPath("$.content[0].details", is("APPLIED -> SCREENING")))
                 .andExpect(jsonPath("$.content[0].actorId", nullValue()))
                 .andExpect(jsonPath("$.content[0].actorEmail", nullValue()));
+    }
+
+    @Test
+    void recordsNotesAndDeletionOfAnApplication() throws Exception {
+        long applicationId = apply();
+
+        mockMvc.perform(post("/api/v1/applications/" + applicationId + "/notes")
+                        .header(HttpHeaders.AUTHORIZATION, adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"author\":\"Riya\",\"body\":\"Strong system design answers\"}"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(delete("/api/v1/applications/" + applicationId).header(HttpHeaders.AUTHORIZATION, adminToken))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/v1/audit-events")
+                        .param("entityType", "APPLICATION")
+                        .param("entityId", String.valueOf(applicationId))
+                        .param("sort", "id,asc")
+                        .header(HttpHeaders.AUTHORIZATION, adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].action", contains("APPLICATION_NOTE_ADDED", "APPLICATION_DELETED")))
+                .andExpect(jsonPath("$.content[0].details", startsWith("Note ")))
+                .andExpect(jsonPath("$.content[0].details", endsWith(" by Riya")))
+                .andExpect(jsonPath("$.content[1].details", is("Asha Verma for Backend Engineer (APPLIED)")))
+                .andExpect(jsonPath("$.content[*].actorEmail", everyItem(is("boss@example.com"))));
+    }
+
+    @Test
+    void deletingAMissingApplicationLeavesNoEntry() throws Exception {
+        mockMvc.perform(delete("/api/v1/applications/999999").header(HttpHeaders.AUTHORIZATION, adminToken))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/api/v1/audit-events").header(HttpHeaders.AUTHORIZATION, adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements", is(0)));
     }
 
     @Test
