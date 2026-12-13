@@ -25,4 +25,8 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
     /** Each row is the status and the number of the job's applications in it. */
     @Query("select a.status, count(a) from Application a where a.job.id = :jobId group by a.status")
     List<Object[]> countByStatusForJob(@Param("jobId") Long jobId);
+
+    /** Each row is a status and the number of applications in it, across every job that is not soft-deleted. */
+    @Query("select a.status, count(a) from Application a where a.job.deletedAt is null group by a.status")
+    List<Object[]> countByStatusForActiveJobs();
 }
