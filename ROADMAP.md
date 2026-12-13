@@ -78,3 +78,51 @@ Target: v1.1 by 30 November 2026. Small improvements to the v1.0 product, built 
 - [x] Docker hardening: non-root user, container-aware JVM settings and an application healthcheck in Docker Compose
 - [x] Demo data: `SEED_DEMO_DATA=true` loads a few jobs and candidates into an empty database
 - [x] v1.1: release notes in the README and version bump to 1.1.0
+
+## v1.2
+
+Target: v1.2 by 11 January 2027. Recruiter analytics, interviews, notifications and operational polish on top of v1.1, built top to bottom, each with tests.
+
+### Recruiter dashboard and analytics
+- [x] Dashboard summary at `GET /api/v1/dashboard`: jobs by status, the candidate count and applications in each stage across active jobs
+- [ ] Stage durations: the average time a job's applications spent in each stage, from the status history, at `GET /api/v1/jobs/{jobId}/stage-durations`
+- [ ] Application trend: applications a job received per day over the last `days` days (default 30)
+- [ ] Stale applications: open applications with no stage change for `days` days (default 14), oldest first, at `GET /api/v1/applications/stale`
+- [ ] Conversion rates: the share of a job's applications that reached each stage
+
+### Candidates
+- [ ] Candidate tags: add, remove and list free-form tags on a candidate
+- [ ] Candidate list filter by tag
+- [ ] Candidate source (referral, job board, careers site, agency, other) recorded on the candidate and filterable
+- [ ] Resume keyword search: `resumeQuery` on the candidate list matches words in the resume text
+- [ ] CSV export of the candidate list, honouring the list filters
+- [ ] Duplicate check: `GET /api/v1/candidates/duplicates` finds existing candidates with the same email or phone digits
+
+### Interviews
+- [ ] Interview scheduling: schedule an interview for an application (start time, duration, interviewer, mode) and list its interviews
+- [ ] Interviewer conflicts: an interview overlapping another for the same interviewer is refused with `409`
+- [ ] Reschedule and cancel interviews; cancelled interviews stay listed with their status
+- [ ] Interview feedback: a 1-5 rating, a hire recommendation and comments recorded per interview
+- [ ] Upcoming interviews across all applications, filtered by interviewer and date range
+
+### Notifications
+- [ ] Notification hook: a pluggable `NotificationSender` called after an application changes stage, with a logging sender by default
+- [ ] Stage-change message templates kept in configuration, with placeholders for candidate, job and stage
+- [ ] Optional webhook sender: stage-change events POSTed as JSON to `NOTIFICATION_WEBHOOK_URL`, off by default
+
+### AI
+- [ ] Prompt templates for the model-backed features kept in configuration, with today's wording as the defaults
+- [ ] Batch job embedding: one call embeds every open job that has no embedding yet
+- [ ] Minimum score filter (`minScore`) on candidate rankings and their CSV export
+- [ ] Job description review: the model lists unclear, missing or exclusionary parts of a job description
+
+### Security and API
+- [ ] User list for admins at `GET /api/v1/users`, paged and filterable by role
+- [ ] Deactivate and reactivate user accounts; deactivated accounts cannot log in
+- [ ] API version header: every `/api/v1` response carries `API-Version`, and unknown `/api/*` versions get a JSON `404`
+
+### Performance and operations
+- [ ] Database indexes for application lists by candidate and status, status history by time and audit events by time
+- [ ] Integration tests for edge cases: paging past the last page, deleting a job mid-pipeline and restoring it, and stage moves on deleted jobs
+- [ ] CI: cache Maven dependencies and upload test reports when a build fails
+- [ ] v1.2: release notes in the README and version bump to 1.2.0
