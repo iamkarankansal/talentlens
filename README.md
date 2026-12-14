@@ -22,6 +22,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Application status history: every stage an application enters is recorded with its time
 - Recruiter notes on applications, listed oldest first
 - Pipeline summary: how many of a job's applications sit in each stage
+- Stage durations: the average time a job's applications spent in each stage, from their status history
 - Recruiter dashboard: jobs by status, the number of candidates and applications in each stage across all active jobs
 - Resume upload as PDF, with the text extracted and stored on the candidate
 - Resume parsing: the model extracts headline, experience, skills and education as JSON; resumes too short to parse are refused, overlong ones cut before the model call, and implausible experience dropped
@@ -199,6 +200,7 @@ Steps 3, 4 (embedding), 5, 6 and 7 (email) call OpenAI; everything else works wi
 | `POST` `GET` | `/api/v1/applications/{id}/notes` | Add a recruiter note (`body`, optional `author`) or list the notes, oldest first |
 | `GET` | `/api/v1/jobs/{jobId}/applications` | List a job's applications (paginated; filter with `status`) |
 | `GET` | `/api/v1/jobs/{jobId}/pipeline` | Count the job's applications in each stage |
+| `GET` | `/api/v1/jobs/{jobId}/stage-durations` | Average hours the job's applications spent in each open stage |
 | `GET` | `/api/v1/dashboard` | Count jobs by status, candidates, and applications in each stage across active jobs |
 | `GET` | `/api/v1/candidates/{candidateId}/applications` | List a candidate's applications (paginated) |
 | `POST` | `/api/v1/jobs/{jobId}/embedding` | Compute and store the job's embedding |
@@ -315,6 +317,13 @@ curl localhost:8080/api/v1/applications/1/notes
 ```bash
 curl localhost:8080/api/v1/jobs/1/pipeline
 # {"jobId":1,"jobTitle":"Backend Engineer","total":3,"stages":{"APPLIED":1,"SCREENING":2,"INTERVIEW":0,...}}
+```
+
+`GET /api/v1/jobs/{jobId}/stage-durations` shows how long a job's applications stay in each open stage (`APPLIED`, `SCREENING`, `INTERVIEW`, `OFFER`), worked out from the status history. For each stage, `applications` is how many applications have moved on from it and `averageHours` the average time they spent there, or `null` when none has left it yet. The stage an application is in now does not count until it moves on. An unknown job returns `404`.
+
+```bash
+curl localhost:8080/api/v1/jobs/1/stage-durations
+# {"jobId":1,"jobTitle":"Backend Engineer","stages":{"APPLIED":{"applications":2,"averageHours":18.0},"SCREENING":{...},...}}
 ```
 
 `GET /api/v1/dashboard` gives the same view across the whole system: `totalJobs` and the number of jobs in each status under `jobs`, `totalCandidates`, and `totalApplications` with the count in every stage under `stages`. Every status and stage is listed, with `0` when empty. Soft-deleted jobs and their applications are left out until the job is restored.
