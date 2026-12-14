@@ -83,6 +83,11 @@ public class ApplicationController {
         return service.pipeline(jobId);
     }
 
+    @GetMapping("/api/v1/jobs/{jobId}/stage-durations")
+    public StageDurationResponse stageDurations(@PathVariable Long jobId) {
+        return service.stageDurations(jobId);
+    }
+
     @GetMapping("/api/v1/candidates/{candidateId}/applications")
     public PageResponse<ApplicationResponse> findByCandidate(@PathVariable Long candidateId,
             @RequestParam(defaultValue = "0") int page,

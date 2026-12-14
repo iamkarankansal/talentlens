@@ -41,10 +41,15 @@ public class ApplicationStatusChange {
     }
 
     public ApplicationStatusChange(Long applicationId, ApplicationStatus fromStatus, ApplicationStatus toStatus) {
+        this(applicationId, fromStatus, toStatus, Instant.now());
+    }
+
+    ApplicationStatusChange(Long applicationId, ApplicationStatus fromStatus, ApplicationStatus toStatus,
+                            Instant changedAt) {
         this.applicationId = applicationId;
         this.fromStatus = fromStatus;
         this.toStatus = toStatus;
-        this.changedAt = Instant.now();
+        this.changedAt = changedAt;
     }
 
     public Long getId() { return id; }

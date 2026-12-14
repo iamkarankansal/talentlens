@@ -1,5 +1,6 @@
 package com.talentlens.application;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
@@ -126,6 +127,36 @@ public class ApplicationService {
             total += count;
         }
         return new ApplicationPipelineResponse(job.getId(), job.getTitle(), total, stages);
+    }
+
+    /**
+     * Averages the time spent in each open stage over the stays that have ended, that is, where the application
+     * moved on to another stage. The stage an application is in now does not count until it leaves it.
+     */
+    @Transactional(readOnly = true)
+    public StageDurationResponse stageDurations(Long jobId) {
+        Job job = jobService.getOrThrow(jobId);
+        Map<ApplicationStatus, long[]> totals = new EnumMap<>(ApplicationStatus.class);
+        for (ApplicationStatus status : ApplicationStatus.values()) {
+            if (!status.isFinal()) {
+                totals.put(status, new long[2]);
+            }
+        }
+        ApplicationStatusChange previous = null;
+        for (ApplicationStatusChange change : statusChanges.findByJobIdOrdered(jobId)) {
+            if (previous != null && previous.getApplicationId().equals(change.getApplicationId())) {
+                long[] total = totals.get(previous.getToStatus());
+                if (total != null) {
+                    total[0]++;
+                    total[1] += Duration.between(previous.getChangedAt(), change.getChangedAt()).toSeconds();
+                }
+            }
+            previous = change;
+        }
+        Map<ApplicationStatus, StageDurationResponse.StageDuration> stages = new EnumMap<>(ApplicationStatus.class);
+        totals.forEach((status, total) -> stages.put(status, new StageDurationResponse.StageDuration(total[0],
+                total[0] == 0 ? null : Math.round(total[1] / (double) total[0] / 36.0) / 100.0)));
+        return new StageDurationResponse(job.getId(), job.getTitle(), stages);
     }
 
     @Transactional(readOnly = true)
