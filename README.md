@@ -23,6 +23,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Recruiter notes on applications, listed oldest first
 - Pipeline summary: how many of a job's applications sit in each stage
 - Stage durations: the average time a job's applications spent in each stage, from their status history
+- Application trend: how many applications a job received on each of the last 30 days (or any window up to a year)
 - Recruiter dashboard: jobs by status, the number of candidates and applications in each stage across all active jobs
 - Resume upload as PDF, with the text extracted and stored on the candidate
 - Resume parsing: the model extracts headline, experience, skills and education as JSON; resumes too short to parse are refused, overlong ones cut before the model call, and implausible experience dropped
@@ -201,6 +202,7 @@ Steps 3, 4 (embedding), 5, 6 and 7 (email) call OpenAI; everything else works wi
 | `GET` | `/api/v1/jobs/{jobId}/applications` | List a job's applications (paginated; filter with `status`) |
 | `GET` | `/api/v1/jobs/{jobId}/pipeline` | Count the job's applications in each stage |
 | `GET` | `/api/v1/jobs/{jobId}/stage-durations` | Average hours the job's applications spent in each open stage |
+| `GET` | `/api/v1/jobs/{jobId}/application-trend` | Count the job's applications per day over the last `days` days (default 30) |
 | `GET` | `/api/v1/dashboard` | Count jobs by status, candidates, and applications in each stage across active jobs |
 | `GET` | `/api/v1/candidates/{candidateId}/applications` | List a candidate's applications (paginated) |
 | `POST` | `/api/v1/jobs/{jobId}/embedding` | Compute and store the job's embedding |
@@ -324,6 +326,13 @@ curl localhost:8080/api/v1/jobs/1/pipeline
 ```bash
 curl localhost:8080/api/v1/jobs/1/stage-durations
 # {"jobId":1,"jobTitle":"Backend Engineer","stages":{"APPLIED":{"applications":2,"averageHours":18.0},"SCREENING":{...},...}}
+```
+
+`GET /api/v1/jobs/{jobId}/application-trend` counts the applications a job received on each of the last `days` days, today included (default `30`, between `1` and `365`, otherwise `400`). Days are UTC calendar days, listed oldest first under `daily`, with `0` for days without applications; `total` is the sum over the window. An unknown job returns `404`.
+
+```bash
+curl "localhost:8080/api/v1/jobs/1/application-trend?days=7"
+# {"jobId":1,"jobTitle":"Backend Engineer","days":7,"total":3,"daily":[{"date":"2026-12-09","applications":0},...,{"date":"2026-12-15","applications":2}]}
 ```
 
 `GET /api/v1/dashboard` gives the same view across the whole system: `totalJobs` and the number of jobs in each status under `jobs`, `totalCandidates`, and `totalApplications` with the count in every stage under `stages`. Every status and stage is listed, with `0` when empty. Soft-deleted jobs and their applications are left out until the job is restored.
