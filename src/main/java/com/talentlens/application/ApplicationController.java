@@ -88,6 +88,12 @@ public class ApplicationController {
         return service.stageDurations(jobId);
     }
 
+    @GetMapping("/api/v1/jobs/{jobId}/application-trend")
+    public ApplicationTrendResponse applicationTrend(@PathVariable Long jobId,
+            @RequestParam(defaultValue = "30") int days) {
+        return service.applicationTrend(jobId, days);
+    }
+
     @GetMapping("/api/v1/candidates/{candidateId}/applications")
     public PageResponse<ApplicationResponse> findByCandidate(@PathVariable Long candidateId,
             @RequestParam(defaultValue = "0") int page,

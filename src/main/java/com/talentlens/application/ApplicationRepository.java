@@ -1,5 +1,6 @@
 package com.talentlens.application;
 
+import java.time.Instant;
 import java.util.List;
 
 import org.springframework.data.domain.Page;
@@ -29,4 +30,8 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
     /** Each row is a status and the number of applications in it, across every job that is not soft-deleted. */
     @Query("select a.status, count(a) from Application a where a.job.deletedAt is null group by a.status")
     List<Object[]> countByStatusForActiveJobs();
+
+    /** When each of the job's applications created at or after {@code since} was submitted. */
+    @Query("select a.createdAt from Application a where a.job.id = :jobId and a.createdAt >= :since")
+    List<Instant> findCreatedAtByJobIdSince(@Param("jobId") Long jobId, @Param("since") Instant since);
 }

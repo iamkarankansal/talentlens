@@ -2,7 +2,11 @@ package com.talentlens.application;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -10,6 +14,7 @@ import com.talentlens.audit.AuditAction;
 import com.talentlens.audit.AuditService;
 import com.talentlens.candidate.Candidate;
 import com.talentlens.candidate.CandidateService;
+import com.talentlens.common.BadRequestException;
 import com.talentlens.common.ConflictException;
 import com.talentlens.common.PageResponse;
 import com.talentlens.common.ResourceNotFoundException;
@@ -24,6 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class ApplicationService {
+
+    static final int MAX_TREND_DAYS = 365;
 
     private final ApplicationRepository repository;
     private final ApplicationStatusChangeRepository statusChanges;
@@ -157,6 +164,35 @@ public class ApplicationService {
         totals.forEach((status, total) -> stages.put(status, new StageDurationResponse.StageDuration(total[0],
                 total[0] == 0 ? null : Math.round(total[1] / (double) total[0] / 36.0) / 100.0)));
         return new StageDurationResponse(job.getId(), job.getTitle(), stages);
+    }
+
+    /**
+     * Counts the job's applications per UTC day over the last {@code days} days, today included. Every day in the
+     * window is listed, oldest first, with {@code 0} where nothing came in.
+     */
+    @Transactional(readOnly = true)
+    public ApplicationTrendResponse applicationTrend(Long jobId, int days) {
+        if (days < 1 || days > MAX_TREND_DAYS) {
+            throw new BadRequestException("days must be between 1 and " + MAX_TREND_DAYS);
+        }
+        Job job = jobService.getOrThrow(jobId);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate first = today.minusDays(days - 1L);
+        Map<LocalDate, Long> counts = new LinkedHashMap<>();
+        for (LocalDate date = first; !date.isAfter(today); date = date.plusDays(1)) {
+            counts.put(date, 0L);
+        }
+        Instant since = first.atStartOfDay(ZoneOffset.UTC).toInstant();
+        for (Instant createdAt : repository.findCreatedAtByJobIdSince(jobId, since)) {
+            counts.computeIfPresent(LocalDate.ofInstant(createdAt, ZoneOffset.UTC), (date, count) -> count + 1);
+        }
+        List<ApplicationTrendResponse.DailyCount> daily = new ArrayList<>(counts.size());
+        long total = 0;
+        for (Map.Entry<LocalDate, Long> entry : counts.entrySet()) {
+            daily.add(new ApplicationTrendResponse.DailyCount(entry.getKey(), entry.getValue()));
+            total += entry.getValue();
+        }
+        return new ApplicationTrendResponse(job.getId(), job.getTitle(), days, total, daily);
     }
 
     @Transactional(readOnly = true)
