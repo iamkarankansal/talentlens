@@ -36,6 +36,11 @@ public class ApplicationController {
         return ResponseEntity.created(URI.create("/api/v1/applications/" + created.id())).body(created);
     }
 
+    @GetMapping("/api/v1/applications/stale")
+    public List<StaleApplicationResponse> stale(@RequestParam(defaultValue = "14") int days) {
+        return service.staleApplications(days);
+    }
+
     @GetMapping("/api/v1/applications/{id}")
     public ApplicationResponse findById(@PathVariable Long id) {
         return service.findById(id);

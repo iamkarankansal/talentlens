@@ -1,6 +1,7 @@
 package com.talentlens.application;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 import org.springframework.data.domain.Page;
@@ -19,6 +20,9 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
 
     @EntityGraph(attributePaths = {"candidate", "job"})
     Page<Application> findByJobIdAndStatus(Long jobId, ApplicationStatus status, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"candidate", "job"})
+    List<Application> findByIdIn(Collection<Long> ids);
 
     @EntityGraph(attributePaths = {"candidate", "job"})
     Page<Application> findByCandidateId(Long candidateId, Pageable pageable);

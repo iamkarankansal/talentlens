@@ -5,10 +5,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import com.talentlens.audit.AuditAction;
 import com.talentlens.audit.AuditService;
@@ -31,6 +34,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class ApplicationService {
 
     static final int MAX_TREND_DAYS = 365;
+    static final int MAX_STALE_DAYS = 365;
+
+    private static final List<ApplicationStatus> OPEN_STATUSES = Arrays.stream(ApplicationStatus.values())
+            .filter(status -> !status.isFinal())
+            .toList();
 
     private final ApplicationRepository repository;
     private final ApplicationStatusChangeRepository statusChanges;
@@ -193,6 +201,38 @@ public class ApplicationService {
             total += entry.getValue();
         }
         return new ApplicationTrendResponse(job.getId(), job.getTitle(), days, total, daily);
+    }
+
+    /**
+     * Lists open applications whose latest stage change is more than {@code days} days old, oldest change first.
+     * Applications on soft-deleted jobs are left out.
+     */
+    @Transactional(readOnly = true)
+    public List<StaleApplicationResponse> staleApplications(int days) {
+        if (days < 1 || days > MAX_STALE_DAYS) {
+            throw new BadRequestException("days must be between 1 and " + MAX_STALE_DAYS);
+        }
+        Instant now = Instant.now();
+        List<Object[]> rows = statusChanges.findLatestChangeBefore(OPEN_STATUSES, now.minus(Duration.ofDays(days)));
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = rows.stream().map(row -> (Long) row[0]).toList();
+        Map<Long, Application> applications = repository.findByIdIn(ids).stream()
+                .collect(Collectors.toMap(Application::getId, Function.identity()));
+        List<StaleApplicationResponse> stale = new ArrayList<>(rows.size());
+        for (Object[] row : rows) {
+            Application application = applications.get((Long) row[0]);
+            if (application == null) {
+                continue;
+            }
+            Instant lastChange = (Instant) row[1];
+            stale.add(new StaleApplicationResponse(application.getId(),
+                    application.getCandidate().getId(), application.getCandidate().getFullName(),
+                    application.getJob().getId(), application.getJob().getTitle(),
+                    application.getStatus(), lastChange, Duration.between(lastChange, now).toDays()));
+        }
+        return stale;
     }
 
     @Transactional(readOnly = true)
