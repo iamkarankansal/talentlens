@@ -24,6 +24,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Pipeline summary: how many of a job's applications sit in each stage
 - Stage durations: the average time a job's applications spent in each stage, from their status history
 - Application trend: how many applications a job received on each of the last 30 days (or any window up to a year)
+- Stale applications: open applications that have sat in the same stage for 14 days or more (or any other number of days), oldest first
 - Recruiter dashboard: jobs by status, the number of candidates and applications in each stage across all active jobs
 - Resume upload as PDF, with the text extracted and stored on the candidate
 - Resume parsing: the model extracts headline, experience, skills and education as JSON; resumes too short to parse are refused, overlong ones cut before the model call, and implausible experience dropped
@@ -195,6 +196,7 @@ Steps 3, 4 (embedding), 5, 6 and 7 (email) call OpenAI; everything else works wi
 | `POST` | `/api/v1/candidates/{id}/resume` | Upload a PDF resume (multipart field `file`) and store its text |
 | `POST` | `/api/v1/candidates/{id}/resume/parse` | Extract a structured profile from the candidate's resume and store it on the candidate |
 | `POST` | `/api/v1/applications` | Apply a candidate to a job (`candidateId`, `jobId`) |
+| `GET` | `/api/v1/applications/stale` | List open applications with no stage change for `days` days (default 14), oldest first |
 | `GET` `DELETE` | `/api/v1/applications/{id}` | Read or delete an application |
 | `PUT` | `/api/v1/applications/{id}/status` | Move an application to another stage (`status`) |
 | `GET` | `/api/v1/applications/{id}/history` | List the application's stage changes, oldest first |
@@ -333,6 +335,13 @@ curl localhost:8080/api/v1/jobs/1/stage-durations
 ```bash
 curl "localhost:8080/api/v1/jobs/1/application-trend?days=7"
 # {"jobId":1,"jobTitle":"Backend Engineer","days":7,"total":3,"daily":[{"date":"2026-12-09","applications":0},...,{"date":"2026-12-15","applications":2}]}
+```
+
+`GET /api/v1/applications/stale` lists the open applications (`APPLIED`, `SCREENING`, `INTERVIEW` or `OFFER`) whose latest stage change is more than `days` days old (default `14`, between `1` and `365`, otherwise `400`), across every job that is not soft-deleted. The longest-waiting come first; each entry carries the candidate, the job, the current `status`, `lastStageChangeAt` and `daysInStage`.
+
+```bash
+curl "localhost:8080/api/v1/applications/stale?days=7"
+# [{"id":4,"candidateId":2,"candidateName":"Ravi Kumar","jobId":1,"jobTitle":"Backend Engineer","status":"SCREENING","lastStageChangeAt":"2026-11-16T10:00:00Z","daysInStage":30},...]
 ```
 
 `GET /api/v1/dashboard` gives the same view across the whole system: `totalJobs` and the number of jobs in each status under `jobs`, `totalCandidates`, and `totalApplications` with the count in every stage under `stages`. Every status and stage is listed, with `0` when empty. Soft-deleted jobs and their applications are left out until the job is restored.
