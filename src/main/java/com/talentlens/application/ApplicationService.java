@@ -7,6 +7,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,9 @@ public class ApplicationService {
     private static final List<ApplicationStatus> OPEN_STATUSES = Arrays.stream(ApplicationStatus.values())
             .filter(status -> !status.isFinal())
             .toList();
+
+    private static final List<ApplicationStatus> FORWARD_STAGES = List.of(ApplicationStatus.APPLIED,
+            ApplicationStatus.SCREENING, ApplicationStatus.INTERVIEW, ApplicationStatus.OFFER, ApplicationStatus.HIRED);
 
     private final ApplicationRepository repository;
     private final ApplicationStatusChangeRepository statusChanges;
@@ -172,6 +176,40 @@ public class ApplicationService {
         totals.forEach((status, total) -> stages.put(status, new StageDurationResponse.StageDuration(total[0],
                 total[0] == 0 ? null : Math.round(total[1] / (double) total[0] / 36.0) / 100.0)));
         return new StageDurationResponse(job.getId(), job.getTitle(), stages);
+    }
+
+    /**
+     * Counts, for each forward stage of the pipeline, the job's applications whose status history reaches that stage
+     * or a later one. Every application has reached {@code APPLIED}; rejections and withdrawals keep the furthest
+     * stage reached before them.
+     */
+    @Transactional(readOnly = true)
+    public ConversionRateResponse conversionRates(Long jobId) {
+        Job job = jobService.getOrThrow(jobId);
+        long total = 0;
+        for (Object[] row : repository.countByStatusForJob(jobId)) {
+            total += ((Number) row[1]).longValue();
+        }
+        Map<Long, Integer> furthest = new HashMap<>();
+        for (ApplicationStatusChange change : statusChanges.findByJobIdOrdered(jobId)) {
+            int index = FORWARD_STAGES.indexOf(change.getToStatus());
+            if (index >= 0) {
+                furthest.merge(change.getApplicationId(), index, Math::max);
+            }
+        }
+        long[] reached = new long[FORWARD_STAGES.size()];
+        for (int index : furthest.values()) {
+            for (int i = 1; i <= index; i++) {
+                reached[i]++;
+            }
+        }
+        reached[0] = total;
+        Map<ApplicationStatus, ConversionRateResponse.StageConversion> stages = new LinkedHashMap<>();
+        for (int i = 0; i < FORWARD_STAGES.size(); i++) {
+            double rate = total == 0 ? 0.0 : Math.round(reached[i] * 1000.0 / total) / 10.0;
+            stages.put(FORWARD_STAGES.get(i), new ConversionRateResponse.StageConversion(reached[i], rate));
+        }
+        return new ConversionRateResponse(job.getId(), job.getTitle(), total, stages);
     }
 
     /**

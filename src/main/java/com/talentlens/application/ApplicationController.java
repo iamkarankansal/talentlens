@@ -93,6 +93,11 @@ public class ApplicationController {
         return service.stageDurations(jobId);
     }
 
+    @GetMapping("/api/v1/jobs/{jobId}/conversion-rates")
+    public ConversionRateResponse conversionRates(@PathVariable Long jobId) {
+        return service.conversionRates(jobId);
+    }
+
     @GetMapping("/api/v1/jobs/{jobId}/application-trend")
     public ApplicationTrendResponse applicationTrend(@PathVariable Long jobId,
             @RequestParam(defaultValue = "30") int days) {
