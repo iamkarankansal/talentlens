@@ -24,6 +24,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Pipeline summary: how many of a job's applications sit in each stage
 - Stage durations: the average time a job's applications spent in each stage, from their status history
 - Application trend: how many applications a job received on each of the last 30 days (or any window up to a year)
+- Conversion rates: the share of a job's applications that reached each stage of the pipeline
 - Stale applications: open applications that have sat in the same stage for 14 days or more (or any other number of days), oldest first
 - Recruiter dashboard: jobs by status, the number of candidates and applications in each stage across all active jobs
 - Resume upload as PDF, with the text extracted and stored on the candidate
@@ -205,6 +206,7 @@ Steps 3, 4 (embedding), 5, 6 and 7 (email) call OpenAI; everything else works wi
 | `GET` | `/api/v1/jobs/{jobId}/pipeline` | Count the job's applications in each stage |
 | `GET` | `/api/v1/jobs/{jobId}/stage-durations` | Average hours the job's applications spent in each open stage |
 | `GET` | `/api/v1/jobs/{jobId}/application-trend` | Count the job's applications per day over the last `days` days (default 30) |
+| `GET` | `/api/v1/jobs/{jobId}/conversion-rates` | How many of the job's applications reached each stage, and their share |
 | `GET` | `/api/v1/dashboard` | Count jobs by status, candidates, and applications in each stage across active jobs |
 | `GET` | `/api/v1/candidates/{candidateId}/applications` | List a candidate's applications (paginated) |
 | `POST` | `/api/v1/jobs/{jobId}/embedding` | Compute and store the job's embedding |
@@ -335,6 +337,13 @@ curl localhost:8080/api/v1/jobs/1/stage-durations
 ```bash
 curl "localhost:8080/api/v1/jobs/1/application-trend?days=7"
 # {"jobId":1,"jobTitle":"Backend Engineer","days":7,"total":3,"daily":[{"date":"2026-12-09","applications":0},...,{"date":"2026-12-15","applications":2}]}
+```
+
+`GET /api/v1/jobs/{jobId}/conversion-rates` shows how far a job's applications got through the pipeline. For each forward stage (`APPLIED`, `SCREENING`, `INTERVIEW`, `OFFER`, `HIRED`), `reached` is how many applications got to that stage or a later one according to the status history, and `rate` is that share of `totalApplications` as a percentage rounded to one decimal (`0.0` for a job without applications). An application rejected or withdrawn keeps the furthest stage it reached first. An unknown job returns `404`.
+
+```bash
+curl localhost:8080/api/v1/jobs/1/conversion-rates
+# {"jobId":1,"jobTitle":"Backend Engineer","totalApplications":5,"stages":{"APPLIED":{"reached":5,"rate":100.0},"SCREENING":{"reached":3,"rate":60.0},...,"HIRED":{"reached":1,"rate":20.0}}}
 ```
 
 `GET /api/v1/applications/stale` lists the open applications (`APPLIED`, `SCREENING`, `INTERVIEW` or `OFFER`) whose latest stage change is more than `days` days old (default `14`, between `1` and `365`, otherwise `400`), across every job that is not soft-deleted. The longest-waiting come first; each entry carries the candidate, the job, the current `status`, `lastStageChangeAt` and `daysInStage`.

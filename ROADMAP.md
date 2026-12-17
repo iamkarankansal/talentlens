@@ -88,7 +88,7 @@ Target: v1.2 by 11 January 2027. Recruiter analytics, interviews, notifications 
 - [x] Stage durations: the average time a job's applications spent in each stage, from the status history, at `GET /api/v1/jobs/{jobId}/stage-durations`
 - [x] Application trend: applications a job received per day over the last `days` days (default 30)
 - [x] Stale applications: open applications with no stage change for `days` days (default 14), oldest first, at `GET /api/v1/applications/stale`
-- [ ] Conversion rates: the share of a job's applications that reached each stage
+- [x] Conversion rates: the share of a job's applications that reached each stage
 
 ### Candidates
 - [ ] Candidate tags: add, remove and list free-form tags on a candidate
