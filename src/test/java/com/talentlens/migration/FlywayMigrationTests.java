@@ -24,7 +24,7 @@ class FlywayMigrationTests {
 
         assertThat(info.applied()).isNotEmpty();
         assertThat(info.pending()).isEmpty();
-        assertThat(info.current().getVersion().getVersion()).isEqualTo("11");
+        assertThat(info.current().getVersion().getVersion()).isEqualTo("12");
     }
 
     @Test
@@ -40,5 +40,6 @@ class FlywayMigrationTests {
                 .isNotNull();
         assertThat(jdbcTemplate.queryForObject("select count(*) from application_notes", Integer.class)).isNotNull();
         assertThat(jdbcTemplate.queryForObject("select count(*) from audit_events", Integer.class)).isNotNull();
+        assertThat(jdbcTemplate.queryForObject("select count(*) from candidate_tags", Integer.class)).isNotNull();
     }
 }

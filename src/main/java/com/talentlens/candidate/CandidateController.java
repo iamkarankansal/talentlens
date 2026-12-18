@@ -83,6 +83,22 @@ public class CandidateController {
         return service.replaceResume(id, resumeTextExtractor.extract(content));
     }
 
+    @GetMapping("/{id}/tags")
+    public List<String> findTags(@PathVariable Long id) {
+        return service.findTags(id);
+    }
+
+    @PostMapping("/{id}/tags")
+    public List<String> addTag(@PathVariable Long id, @Valid @RequestBody CandidateTagRequest request) {
+        return service.addTag(id, request.tag());
+    }
+
+    @DeleteMapping("/{id}/tags/{tag}")
+    public ResponseEntity<Void> removeTag(@PathVariable Long id, @PathVariable String tag) {
+        service.removeTag(id, tag);
+        return ResponseEntity.noContent().build();
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         service.delete(id);

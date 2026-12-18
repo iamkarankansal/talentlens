@@ -43,6 +43,11 @@ public class Candidate {
     @Column(name = "skill", nullable = false)
     private List<String> skills = new ArrayList<>();
 
+    @ElementCollection
+    @CollectionTable(name = "candidate_tags", joinColumns = @JoinColumn(name = "candidate_id"))
+    @Column(name = "tag", nullable = false, length = 50)
+    private List<String> tags = new ArrayList<>();
+
     private Instant profileParsedAt;
 
     @Column(nullable = false, updatable = false)
@@ -65,6 +70,7 @@ public class Candidate {
     public String getHeadline() { return headline; }
     public Double getExperienceYears() { return experienceYears; }
     public List<String> getSkills() { return skills; }
+    public List<String> getTags() { return tags; }
     public Instant getProfileParsedAt() { return profileParsedAt; }
     public Instant getCreatedAt() { return createdAt; }
 

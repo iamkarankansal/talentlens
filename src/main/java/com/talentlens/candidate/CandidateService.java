@@ -29,6 +29,8 @@ public class CandidateService {
     private static final int MAX_TEXT_LENGTH = 255;
     private static final int MAX_SKILLS = 100;
     private static final int MAX_RESUME_LENGTH = 50000;
+    private static final int MAX_TAGS = 20;
+    private static final int MAX_TAG_LENGTH = 50;
     /** Parsed experience above this is a parsing mistake rather than a career. */
     private static final double MAX_EXPERIENCE_YEARS = 60.0;
 
@@ -111,6 +113,36 @@ public class CandidateService {
         Candidate candidate = getOrThrow(id);
         candidate.setProfile(clean(headline), validYears(experienceYears), cleanSkills(skills), Instant.now());
         return CandidateResponse.from(candidate);
+    }
+
+    @Transactional(readOnly = true)
+    public List<String> findTags(Long id) {
+        return List.copyOf(getOrThrow(id).getTags());
+    }
+
+    /**
+     * Adds a tag to the candidate. Tags are trimmed and lower-cased; adding one the candidate already has
+     * changes nothing.
+     */
+    public List<String> addTag(Long id, String tag) {
+        Candidate candidate = getOrThrow(id);
+        String value = normalizeTag(tag);
+        if (!candidate.getTags().contains(value)) {
+            if (candidate.getTags().size() >= MAX_TAGS) {
+                throw new BadRequestException("A candidate can have at most " + MAX_TAGS + " tags");
+            }
+            candidate.getTags().add(value);
+        }
+        return List.copyOf(candidate.getTags());
+    }
+
+    /**
+     * Removes a tag from the candidate, matching it the same way it was stored. Removing a tag the candidate
+     * does not have changes nothing.
+     */
+    public void removeTag(Long id, String tag) {
+        Candidate candidate = getOrThrow(id);
+        candidate.getTags().remove(normalizeTag(tag));
     }
 
     public Candidate getOrThrow(Long id) {
@@ -198,6 +230,17 @@ public class CandidateService {
             }
         }
         return result;
+    }
+
+    private static String normalizeTag(String tag) {
+        if (tag == null || tag.isBlank()) {
+            throw new BadRequestException("tag is required");
+        }
+        String value = tag.trim().toLowerCase();
+        if (value.length() > MAX_TAG_LENGTH) {
+            throw new BadRequestException("tag must be at most " + MAX_TAG_LENGTH + " characters");
+        }
+        return value;
     }
 
     private String normalize(String email) {
