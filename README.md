@@ -15,6 +15,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Paginated, sortable job and candidate lists
 - Job filters by status and location, and candidate search by name or email
 - Candidate filters by parsed skill and minimum years of experience
+- Candidate tags: free-form labels such as `relocating` or `strong communicator`, stored trimmed and lower-cased, up to 20 per candidate and returned with the candidate
 - Candidates API: create, list, read, update, delete, with case-insensitive unique emails
 - Candidate input checks: names, emails and phone numbers are trimmed, emails lower-cased, phone numbers must have 7 to 15 digits with common separators, and names and emails are length-limited
 - Applications: a candidate applies to an open job once, and the application starts in the `APPLIED` stage of the hiring pipeline
@@ -194,6 +195,8 @@ Steps 3, 4 (embedding), 5, 6 and 7 (email) call OpenAI; everything else works wi
 | `POST` | `/api/v1/candidates` | Create a candidate |
 | `GET` | `/api/v1/candidates` | List candidates (paginated; search with `q`, filter with `skill`, `minExperience`) |
 | `GET` `PUT` `DELETE` | `/api/v1/candidates/{id}` | Read, update or delete a candidate |
+| `POST` `GET` | `/api/v1/candidates/{id}/tags` | Add a tag (`tag`) to a candidate or list its tags |
+| `DELETE` | `/api/v1/candidates/{id}/tags/{tag}` | Remove a tag from a candidate |
 | `POST` | `/api/v1/candidates/{id}/resume` | Upload a PDF resume (multipart field `file`) and store its text |
 | `POST` | `/api/v1/candidates/{id}/resume/parse` | Extract a structured profile from the candidate's resume and store it on the candidate |
 | `POST` | `/api/v1/applications` | Apply a candidate to a job (`candidateId`, `jobId`) |
