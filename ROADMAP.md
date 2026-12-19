@@ -92,7 +92,7 @@ Target: v1.2 by 11 January 2027. Recruiter analytics, interviews, notifications 
 
 ### Candidates
 - [x] Candidate tags: add, remove and list free-form tags on a candidate
-- [ ] Candidate list filter by tag
+- [x] Candidate list filter by tag
 - [ ] Candidate source (referral, job board, careers site, agency, other) recorded on the candidate and filterable
 - [ ] Resume keyword search: `resumeQuery` on the candidate list matches words in the resume text
 - [ ] CSV export of the candidate list, honouring the list filters
