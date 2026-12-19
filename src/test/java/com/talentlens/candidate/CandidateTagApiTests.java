@@ -1,6 +1,7 @@
 package com.talentlens.candidate;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -87,6 +88,49 @@ class CandidateTagApiTests {
         addTag(id, "one-too-many").andExpect(status().isBadRequest());
         // An existing tag is still accepted, since it adds nothing.
         addTag(id, "tag-0").andExpect(status().isOk());
+    }
+
+    @Test
+    void filtersTheCandidateListByEveryGivenTag() throws Exception {
+        Long asha = save("asha@example.com");
+        Long ravi = save("ravi@example.com");
+        save("meera@example.com");
+        addTag(asha, "relocating");
+        addTag(asha, "senior");
+        addTag(ravi, "relocating");
+
+        mockMvc.perform(get("/api/v1/candidates").param("tag", " Relocating "))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[*].email",
+                        containsInAnyOrder("asha@example.com", "ravi@example.com")));
+
+        mockMvc.perform(get("/api/v1/candidates").param("tag", "relocating").param("tag", "SENIOR"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].email").value("asha@example.com"));
+
+        mockMvc.perform(get("/api/v1/candidates").param("tag", "unknown"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+
+        // A blank tag is ignored rather than matching nothing.
+        mockMvc.perform(get("/api/v1/candidates").param("tag", " "))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3));
+    }
+
+    @Test
+    void combinesTheTagFilterWithSearch() throws Exception {
+        Long asha = save("asha@example.com");
+        Long ravi = save("ravi@example.com");
+        addTag(asha, "relocating");
+        addTag(ravi, "relocating");
+
+        mockMvc.perform(get("/api/v1/candidates").param("tag", "relocating").param("q", "ravi"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].email").value("ravi@example.com"));
     }
 
     @Test
