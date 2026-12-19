@@ -51,18 +51,22 @@ public class CandidateService {
     }
 
     /**
-     * Lists candidates matching the search text, holding every given skill (ignoring case) and
-     * with at least the given parsed years of experience. Blank skills and a null minimum are ignored.
+     * Lists candidates matching the search text, holding every given skill and every given tag (ignoring
+     * case) and with at least the given parsed years of experience. Blank skills and tags and a null minimum
+     * are ignored.
      */
     @Transactional(readOnly = true)
-    public PageResponse<CandidateResponse> findAll(String search, List<String> skills, Double minExperience,
-                                                   Pageable pageable) {
+    public PageResponse<CandidateResponse> findAll(String search, List<String> skills, List<String> tags,
+                                                   Double minExperience, Pageable pageable) {
         if (minExperience != null && (minExperience.isNaN() || minExperience.isInfinite() || minExperience < 0)) {
             throw new BadRequestException("minExperience must be 0 or greater");
         }
         Specification<Candidate> spec = matching(search).and(withExperience(minExperience));
-        for (String skill : normalizedSkills(skills)) {
+        for (String skill : normalizedValues(skills)) {
             spec = spec.and(withSkill(skill));
+        }
+        for (String tag : normalizedValues(tags)) {
+            spec = spec.and(withTag(tag));
         }
         return PageResponse.from(repository.findAll(spec, pageable), CandidateResponse::from);
     }
@@ -179,12 +183,28 @@ public class CandidateService {
         };
     }
 
-    private static Set<String> normalizedSkills(List<String> skills) {
+    /**
+     * Keeps candidates carrying the tag. Tags are stored trimmed and lower-cased, so the given (already
+     * normalized) tag is compared as is.
+     */
+    private static Specification<Candidate> withTag(String tag) {
+        return (root, query, cb) -> {
+            Subquery<Long> owners = query.subquery(Long.class);
+            Root<Candidate> candidate = owners.from(Candidate.class);
+            Join<Candidate, String> tags = candidate.join("tags");
+            owners.select(candidate.<Long>get("id"))
+                    .where(cb.equal(candidate.get("id"), root.get("id")),
+                            cb.equal(tags, tag));
+            return cb.exists(owners);
+        };
+    }
+
+    private static Set<String> normalizedValues(List<String> values) {
         Set<String> result = new LinkedHashSet<>();
-        if (skills != null) {
-            for (String skill : skills) {
-                if (skill != null && !skill.isBlank()) {
-                    result.add(skill.trim().toLowerCase());
+        if (values != null) {
+            for (String value : values) {
+                if (value != null && !value.isBlank()) {
+                    result.add(value.trim().toLowerCase());
                 }
             }
         }

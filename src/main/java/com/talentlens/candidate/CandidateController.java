@@ -48,11 +48,12 @@ public class CandidateController {
     @GetMapping
     public PageResponse<CandidateResponse> findAll(@RequestParam(required = false) String q,
             @RequestParam(required = false) List<String> skill,
+            @RequestParam(required = false) List<String> tag,
             @RequestParam(required = false) Double minExperience,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(defaultValue = "createdAt,desc") String sort) {
-        return service.findAll(q, skill, minExperience, PageQuery.of(page, size, sort, SORTABLE_FIELDS));
+        return service.findAll(q, skill, tag, minExperience, PageQuery.of(page, size, sort, SORTABLE_FIELDS));
     }
 
     @GetMapping("/{id}")
