@@ -50,10 +50,11 @@ public class CandidateController {
             @RequestParam(required = false) List<String> skill,
             @RequestParam(required = false) List<String> tag,
             @RequestParam(required = false) Double minExperience,
+            @RequestParam(required = false) CandidateSource source,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(defaultValue = "createdAt,desc") String sort) {
-        return service.findAll(q, skill, tag, minExperience, PageQuery.of(page, size, sort, SORTABLE_FIELDS));
+        return service.findAll(q, skill, tag, minExperience, source, PageQuery.of(page, size, sort, SORTABLE_FIELDS));
     }
 
     @GetMapping("/{id}")

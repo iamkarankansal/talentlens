@@ -7,7 +7,8 @@ import jakarta.validation.constraints.Size;
 
 /**
  * Candidate details sent by clients. Values are normalised before validation runs: the name and
- * phone are trimmed (a blank phone becomes null) and the email is trimmed and lower-cased.
+ * phone are trimmed (a blank phone becomes null) and the email is trimmed and lower-cased. The source is
+ * optional; leaving it out on an update clears it.
  */
 public record CandidateRequest(
         @NotBlank(message = "fullName is required")
@@ -25,7 +26,9 @@ public record CandidateRequest(
         String phone,
 
         @Size(max = 50000, message = "resumeText must be at most 50000 characters")
-        String resumeText) {
+        String resumeText,
+
+        CandidateSource source) {
 
     public CandidateRequest {
         fullName = fullName == null ? null : fullName.trim();

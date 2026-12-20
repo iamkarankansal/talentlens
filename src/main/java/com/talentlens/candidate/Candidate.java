@@ -8,6 +8,8 @@ import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -30,6 +32,10 @@ public class Candidate {
     private String email;
 
     private String phone;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private CandidateSource source;
 
     @Column(length = 50000)
     private String resumeText;
@@ -65,6 +71,8 @@ public class Candidate {
     public void setEmail(String email) { this.email = email; }
     public String getPhone() { return phone; }
     public void setPhone(String phone) { this.phone = phone; }
+    public CandidateSource getSource() { return source; }
+    public void setSource(CandidateSource source) { this.source = source; }
     public String getResumeText() { return resumeText; }
     public void setResumeText(String resumeText) { this.resumeText = resumeText; }
     public String getHeadline() { return headline; }

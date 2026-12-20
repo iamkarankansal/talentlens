@@ -52,16 +52,18 @@ public class CandidateService {
 
     /**
      * Lists candidates matching the search text, holding every given skill and every given tag (ignoring
-     * case) and with at least the given parsed years of experience. Blank skills and tags and a null minimum
-     * are ignored.
+     * case), with at least the given parsed years of experience and, when given, from the given source.
+     * Blank skills and tags, a null minimum and a null source are ignored.
      */
     @Transactional(readOnly = true)
     public PageResponse<CandidateResponse> findAll(String search, List<String> skills, List<String> tags,
-                                                   Double minExperience, Pageable pageable) {
+                                                   Double minExperience, CandidateSource source,
+                                                   Pageable pageable) {
         if (minExperience != null && (minExperience.isNaN() || minExperience.isInfinite() || minExperience < 0)) {
             throw new BadRequestException("minExperience must be 0 or greater");
         }
-        Specification<Candidate> spec = matching(search).and(withExperience(minExperience));
+        Specification<Candidate> spec = matching(search).and(withExperience(minExperience))
+                .and(fromSource(source));
         for (String skill : normalizedValues(skills)) {
             spec = spec.and(withSkill(skill));
         }
@@ -171,6 +173,12 @@ public class CandidateService {
                 : cb.greaterThanOrEqualTo(root.<Double>get("experienceYears"), minExperience);
     }
 
+    private static Specification<Candidate> fromSource(CandidateSource source) {
+        return (root, query, cb) -> source == null
+                ? cb.conjunction()
+                : cb.equal(root.get("source"), source);
+    }
+
     private static Specification<Candidate> withSkill(String skill) {
         return (root, query, cb) -> {
             Subquery<Long> owners = query.subquery(Long.class);
@@ -215,6 +223,7 @@ public class CandidateService {
         candidate.setFullName(request.fullName().trim());
         candidate.setEmail(email);
         candidate.setPhone(request.phone());
+        candidate.setSource(request.source());
         if (!Objects.equals(candidate.getResumeText(), request.resumeText())) {
             // A profile parsed from the old resume no longer describes the candidate.
             candidate.clearProfile();
