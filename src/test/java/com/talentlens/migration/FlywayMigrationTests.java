@@ -24,7 +24,7 @@ class FlywayMigrationTests {
 
         assertThat(info.applied()).isNotEmpty();
         assertThat(info.pending()).isEmpty();
-        assertThat(info.current().getVersion().getVersion()).isEqualTo("12");
+        assertThat(info.current().getVersion().getVersion()).isEqualTo("13");
     }
 
     @Test
