@@ -17,6 +17,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Candidate filters by parsed skill and minimum years of experience
 - Candidate tags: free-form labels such as `relocating` or `strong communicator`, stored trimmed and lower-cased, up to 20 per candidate and returned with the candidate, and a candidate list filter that keeps candidates carrying every given tag
 - Candidates API: create, list, read, update, delete, with case-insensitive unique emails
+- Candidate source: where a candidate came from (`REFERRAL`, `JOB_BOARD`, `CAREERS_SITE`, `AGENCY` or `OTHER`), optional, recorded on create or update, returned with the candidate and filterable on the candidate list
 - Candidate input checks: names, emails and phone numbers are trimmed, emails lower-cased, phone numbers must have 7 to 15 digits with common separators, and names and emails are length-limited
 - Applications: a candidate applies to an open job once, and the application starts in the `APPLIED` stage of the hiring pipeline
 - Application status changes that follow the pipeline, and paginated application lists per job (filterable by status) and per candidate
@@ -146,7 +147,7 @@ curl -X POST localhost:8080/api/v1/jobs -H 'Content-Type: application/json' \
 
 # 2. Add a candidate and upload their resume
 curl -X POST localhost:8080/api/v1/candidates -H 'Content-Type: application/json' \
-  -d '{"fullName":"Asha Verma","email":"asha@example.com"}'
+  -d '{"fullName":"Asha Verma","email":"asha@example.com","source":"REFERRAL"}'
 curl -X POST localhost:8080/api/v1/candidates/1/resume -F file=@resume.pdf
 
 # 3. Parse the resume into headline, experience and skills
@@ -193,7 +194,7 @@ Steps 3, 4 (embedding), 5, 6 and 7 (email) call OpenAI; everything else works wi
 | `POST` | `/api/v1/jobs/{id}/restore` | Restore a deleted job with its applications |
 | `PUT` | `/api/v1/jobs/{id}/status` | Move a job through its lifecycle (`status`) |
 | `POST` | `/api/v1/candidates` | Create a candidate |
-| `GET` | `/api/v1/candidates` | List candidates (paginated; search with `q`, filter with `skill`, `tag`, `minExperience`) |
+| `GET` | `/api/v1/candidates` | List candidates (paginated; search with `q`, filter with `skill`, `tag`, `minExperience`, `source`) |
 | `GET` `PUT` `DELETE` | `/api/v1/candidates/{id}` | Read, update or delete a candidate |
 | `POST` `GET` | `/api/v1/candidates/{id}/tags` | Add a tag (`tag`) to a candidate or list its tags |
 | `DELETE` | `/api/v1/candidates/{id}/tags/{tag}` | Remove a tag from a candidate |
