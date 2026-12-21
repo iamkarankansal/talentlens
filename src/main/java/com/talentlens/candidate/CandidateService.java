@@ -13,6 +13,7 @@ import com.talentlens.common.LikePattern;
 import com.talentlens.common.PageResponse;
 import com.talentlens.common.ResourceNotFoundException;
 import com.talentlens.config.CacheConfig;
+import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
@@ -29,6 +30,7 @@ public class CandidateService {
     private static final int MAX_TEXT_LENGTH = 255;
     private static final int MAX_SKILLS = 100;
     private static final int MAX_RESUME_LENGTH = 50000;
+    private static final int MAX_RESUME_QUERY_WORDS = 20;
     private static final int MAX_TAGS = 20;
     private static final int MAX_TAG_LENGTH = 50;
     /** Parsed experience above this is a parsing mistake rather than a career. */
@@ -53,14 +55,19 @@ public class CandidateService {
     /**
      * Lists candidates matching the search text, holding every given skill and every given tag (ignoring
      * case), with at least the given parsed years of experience and, when given, from the given source.
-     * Blank skills and tags, a null minimum and a null source are ignored.
+     * Every word of the resume query must appear in the resume text as a whole word, ignoring case.
+     * Blank skills and tags, a null minimum, a null source and a resume query without words are ignored.
      */
     @Transactional(readOnly = true)
     public PageResponse<CandidateResponse> findAll(String search, List<String> skills, List<String> tags,
                                                    Double minExperience, CandidateSource source,
-                                                   Pageable pageable) {
+                                                   String resumeQuery, Pageable pageable) {
         if (minExperience != null && (minExperience.isNaN() || minExperience.isInfinite() || minExperience < 0)) {
             throw new BadRequestException("minExperience must be 0 or greater");
+        }
+        Set<String> resumeWords = ResumeWords.of(resumeQuery);
+        if (resumeWords.size() > MAX_RESUME_QUERY_WORDS) {
+            throw new BadRequestException("resumeQuery must have at most " + MAX_RESUME_QUERY_WORDS + " words");
         }
         Specification<Candidate> spec = matching(search).and(withExperience(minExperience))
                 .and(fromSource(source));
@@ -69,6 +76,9 @@ public class CandidateService {
         }
         for (String tag : normalizedValues(tags)) {
             spec = spec.and(withTag(tag));
+        }
+        for (String word : resumeWords) {
+            spec = spec.and(withResumeWord(word));
         }
         return PageResponse.from(repository.findAll(spec, pageable), CandidateResponse::from);
     }
@@ -204,6 +214,19 @@ public class CandidateService {
                     .where(cb.equal(candidate.get("id"), root.get("id")),
                             cb.equal(tags, tag));
             return cb.exists(owners);
+        };
+    }
+
+    /**
+     * Keeps candidates whose resume holds the word. Separators in the text are turned into spaces and the
+     * text is padded with one on each side, so "java" is found at either end but not inside "javascript".
+     */
+    private static Specification<Candidate> withResumeWord(String word) {
+        return (root, query, cb) -> {
+            Expression<String> text = cb.function("translate", String.class,
+                    cb.lower(root.<String>get("resumeText")),
+                    cb.literal(ResumeWords.SEPARATORS), cb.literal(ResumeWords.BLANKS));
+            return cb.like(cb.concat(cb.concat(" ", text), " "), "% " + word + " %");
         };
     }
 
