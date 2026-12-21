@@ -134,6 +134,18 @@ class PostgresIntegrationTests {
     }
 
     @Test
+    void searchesResumesByWholeWord() throws Exception {
+        candidate("Asha Verma", "asha@example.com", null);
+
+        mockMvc.perform(get("/api/v1/candidates").param("resumeQuery", "BOOT java"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].fullName", contains("Asha Verma")));
+        mockMvc.perform(get("/api/v1/candidates").param("resumeQuery", "jav"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(0)));
+    }
+
+    @Test
     void createsAJobAndAnApplicationThroughTheApi() throws Exception {
         mockMvc.perform(post("/api/v1/jobs").contentType(MediaType.APPLICATION_JSON)
                         .content("""
