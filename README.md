@@ -18,6 +18,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Candidate tags: free-form labels such as `relocating` or `strong communicator`, stored trimmed and lower-cased, up to 20 per candidate and returned with the candidate, and a candidate list filter that keeps candidates carrying every given tag
 - Candidates API: create, list, read, update, delete, with case-insensitive unique emails
 - Candidate source: where a candidate came from (`REFERRAL`, `JOB_BOARD`, `CAREERS_SITE`, `AGENCY` or `OTHER`), optional, recorded on create or update, returned with the candidate and filterable on the candidate list
+- Resume keyword search: `resumeQuery` on the candidate list finds candidates whose resume text contains every given word
 - Candidate input checks: names, emails and phone numbers are trimmed, emails lower-cased, phone numbers must have 7 to 15 digits with common separators, and names and emails are length-limited
 - Applications: a candidate applies to an open job once, and the application starts in the `APPLIED` stage of the hiring pipeline
 - Application status changes that follow the pipeline, and paginated application lists per job (filterable by status) and per candidate
@@ -194,7 +195,7 @@ Steps 3, 4 (embedding), 5, 6 and 7 (email) call OpenAI; everything else works wi
 | `POST` | `/api/v1/jobs/{id}/restore` | Restore a deleted job with its applications |
 | `PUT` | `/api/v1/jobs/{id}/status` | Move a job through its lifecycle (`status`) |
 | `POST` | `/api/v1/candidates` | Create a candidate |
-| `GET` | `/api/v1/candidates` | List candidates (paginated; search with `q`, filter with `skill`, `tag`, `minExperience`, `source`) |
+| `GET` | `/api/v1/candidates` | List candidates (paginated; search with `q`, filter with `skill`, `tag`, `minExperience`, `source`, `resumeQuery`) |
 | `GET` `PUT` `DELETE` | `/api/v1/candidates/{id}` | Read, update or delete a candidate |
 | `POST` `GET` | `/api/v1/candidates/{id}/tags` | Add a tag (`tag`) to a candidate or list its tags |
 | `DELETE` | `/api/v1/candidates/{id}/tags/{tag}` | Remove a tag from a candidate |
@@ -270,13 +271,14 @@ List endpoints accept `page` (from 0), `size` (1-100, default 20) and `sort` (`f
 curl 'localhost:8080/api/v1/jobs?page=0&size=10&sort=title,asc'
 ```
 
-The job list can be narrowed with `status` (`DRAFT`, `OPEN` or `CLOSED`) and `location` (case-insensitive, matches any part of the location). The candidate list takes `q`, which matches any part of the name or email, ignoring case. It can also be filtered on the parsed resume profile: `skill` keeps candidates with that skill (whole skill, ignoring case and surrounding spaces) and can be repeated, or comma-separated, to require every listed skill; `minExperience` keeps candidates with at least that many years of experience (a decimal, 0 or greater, otherwise `400`). Candidates whose resume has not been parsed have no skills or experience, so they drop out when either filter is used. `tag` keeps candidates carrying that tag, compared trimmed and ignoring case; like `skill` it can be repeated to require every listed tag, and blank values are ignored. Filters combine with each other and with paging and sorting.
+The job list can be narrowed with `status` (`DRAFT`, `OPEN` or `CLOSED`) and `location` (case-insensitive, matches any part of the location). The candidate list takes `q`, which matches any part of the name or email, ignoring case. It can also be filtered on the parsed resume profile: `skill` keeps candidates with that skill (whole skill, ignoring case and surrounding spaces) and can be repeated, or comma-separated, to require every listed skill; `minExperience` keeps candidates with at least that many years of experience (a decimal, 0 or greater, otherwise `400`). Candidates whose resume has not been parsed have no skills or experience, so they drop out when either filter is used. `tag` keeps candidates carrying that tag, compared trimmed and ignoring case; like `skill` it can be repeated to require every listed tag, and blank values are ignored. `resumeQuery` searches the resume text itself, parsed or not: every word given (up to 20, otherwise `400`) must appear as a whole word, in any order and ignoring case, so `java` does not match JavaScript. Punctuation separates words, except `+` and `#`, so `C++` and `C#` can be searched for (URL-encode them as `%2B` and `%23`). Filters combine with each other and with paging and sorting.
 
 ```bash
 curl 'localhost:8080/api/v1/jobs?status=OPEN&location=bengaluru'
 curl 'localhost:8080/api/v1/candidates?q=verma'
 curl 'localhost:8080/api/v1/candidates?skill=java&skill=kafka&minExperience=4'
 curl 'localhost:8080/api/v1/candidates?tag=relocating&tag=senior'
+curl 'localhost:8080/api/v1/candidates?resumeQuery=kafka+microservices'
 ```
 
 A job is a `DRAFT` while it is being written, `OPEN` while it takes applications and `CLOSED` when hiring stops. `PUT /api/v1/jobs/{id}/status` publishes a draft (`DRAFT` → `OPEN`), closes an open job (`OPEN` → `CLOSED`) or reopens a closed one (`CLOSED` → `OPEN`). A job never returns to `DRAFT`, and a draft cannot be closed without being published; those moves return `409`, as does a full update (`PUT /api/v1/jobs/{id}`) whose `status` breaks the same rules. Asking for the status a job already has changes nothing. A new job can start in any status and defaults to `OPEN`.
