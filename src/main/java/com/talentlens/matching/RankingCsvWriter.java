@@ -3,6 +3,8 @@ package com.talentlens.matching;
 import java.math.BigDecimal;
 import java.util.List;
 
+import com.talentlens.common.CsvText;
+
 /**
  * Writes a candidate ranking as CSV (RFC 4180): a header row, then one row per match, best first.
  */
@@ -27,17 +29,9 @@ final class RankingCsvWriter {
     }
 
     /**
-     * Quotes a free-text value when needed, doubling embedded quotes. Values starting with a character a
-     * spreadsheet would treat as a formula are prefixed with an apostrophe so they open as plain text.
+     * Formats a free-text value; see {@link CsvText#of(String)}.
      */
     static String text(String value) {
-        if (value == null || value.isEmpty()) {
-            return "";
-        }
-        String safe = "=+-@\t\r".indexOf(value.charAt(0)) >= 0 ? "'" + value : value;
-        if (safe.contains(",") || safe.contains("\"") || safe.contains("\n") || safe.contains("\r")) {
-            return "\"" + safe.replace("\"", "\"\"") + "\"";
-        }
-        return safe;
+        return CsvText.of(value);
     }
 }

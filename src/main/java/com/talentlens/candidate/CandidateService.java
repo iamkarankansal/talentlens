@@ -18,7 +18,9 @@ import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class CandidateService {
+
+    /** The most candidates a CSV export returns. */
+    public static final int MAX_EXPORT_ROWS = 5000;
 
     private static final int MAX_TEXT_LENGTH = 255;
     private static final int MAX_SKILLS = 100;
@@ -62,25 +67,22 @@ public class CandidateService {
     public PageResponse<CandidateResponse> findAll(String search, List<String> skills, List<String> tags,
                                                    Double minExperience, CandidateSource source,
                                                    String resumeQuery, Pageable pageable) {
-        if (minExperience != null && (minExperience.isNaN() || minExperience.isInfinite() || minExperience < 0)) {
-            throw new BadRequestException("minExperience must be 0 or greater");
-        }
-        Set<String> resumeWords = ResumeWords.of(resumeQuery);
-        if (resumeWords.size() > MAX_RESUME_QUERY_WORDS) {
-            throw new BadRequestException("resumeQuery must have at most " + MAX_RESUME_QUERY_WORDS + " words");
-        }
-        Specification<Candidate> spec = matching(search).and(withExperience(minExperience))
-                .and(fromSource(source));
-        for (String skill : normalizedValues(skills)) {
-            spec = spec.and(withSkill(skill));
-        }
-        for (String tag : normalizedValues(tags)) {
-            spec = spec.and(withTag(tag));
-        }
-        for (String word : resumeWords) {
-            spec = spec.and(withResumeWord(word));
-        }
+        Specification<Candidate> spec = filters(search, skills, tags, minExperience, source, resumeQuery);
         return PageResponse.from(repository.findAll(spec, pageable), CandidateResponse::from);
+    }
+
+    /**
+     * Lists every candidate matching the same filters as {@link #findAll}, in the given order, up to
+     * {@link #MAX_EXPORT_ROWS} candidates.
+     */
+    @Transactional(readOnly = true)
+    public List<CandidateResponse> findAllForExport(String search, List<String> skills, List<String> tags,
+                                                    Double minExperience, CandidateSource source,
+                                                    String resumeQuery, Sort sort) {
+        Specification<Candidate> spec = filters(search, skills, tags, minExperience, source, resumeQuery);
+        return repository.findAll(spec, PageRequest.of(0, MAX_EXPORT_ROWS, sort)).stream()
+                .map(CandidateResponse::from)
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -163,6 +165,29 @@ public class CandidateService {
 
     public Candidate getOrThrow(Long id) {
         return repository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Candidate", id));
+    }
+
+    private Specification<Candidate> filters(String search, List<String> skills, List<String> tags,
+                                             Double minExperience, CandidateSource source, String resumeQuery) {
+        if (minExperience != null && (minExperience.isNaN() || minExperience.isInfinite() || minExperience < 0)) {
+            throw new BadRequestException("minExperience must be 0 or greater");
+        }
+        Set<String> resumeWords = ResumeWords.of(resumeQuery);
+        if (resumeWords.size() > MAX_RESUME_QUERY_WORDS) {
+            throw new BadRequestException("resumeQuery must have at most " + MAX_RESUME_QUERY_WORDS + " words");
+        }
+        Specification<Candidate> spec = matching(search).and(withExperience(minExperience))
+                .and(fromSource(source));
+        for (String skill : normalizedValues(skills)) {
+            spec = spec.and(withSkill(skill));
+        }
+        for (String tag : normalizedValues(tags)) {
+            spec = spec.and(withTag(tag));
+        }
+        for (String word : resumeWords) {
+            spec = spec.and(withResumeWord(word));
+        }
+        return spec;
     }
 
     private Specification<Candidate> matching(String search) {

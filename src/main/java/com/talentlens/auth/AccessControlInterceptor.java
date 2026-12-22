@@ -13,8 +13,8 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
  * Requires a {@code RECRUITER} or {@code ADMIN} bearer token for every write request and every AI endpoint under
- * {@code /api/v1}. Logging in and registering stay open, and so do plain reads. Only registered when
- * {@code talentlens.security.auth-enforced=true}.
+ * {@code /api/v1}, and for the candidate CSV export. Logging in and registering stay open, and so do plain reads.
+ * Only registered when {@code talentlens.security.auth-enforced=true}.
  */
 public class AccessControlInterceptor implements HandlerInterceptor {
 
@@ -28,6 +28,9 @@ public class AccessControlInterceptor implements HandlerInterceptor {
     /** Endpoints that call the model or the embedding store, including the read-only ones. */
     private static final List<String> AI_PATHS = List.of("/api/v1/assistant/**", "/api/v1/jobs/*/matches",
             "/api/v1/jobs/*/matches/**");
+
+    /** Bulk downloads of candidate contact details, staff only even though they are reads. */
+    private static final List<String> EXPORT_PATHS = List.of("/api/v1/candidates/export");
 
     private final AuthService authService;
     private final AntPathMatcher matcher = new AntPathMatcher();
@@ -52,7 +55,7 @@ public class AccessControlInterceptor implements HandlerInterceptor {
         if (!path.startsWith(API_PREFIX) || matchesAny(OPEN_PATHS, path)) {
             return false;
         }
-        return WRITE_METHODS.contains(method) || matchesAny(AI_PATHS, path);
+        return WRITE_METHODS.contains(method) || matchesAny(AI_PATHS, path) || matchesAny(EXPORT_PATHS, path);
     }
 
     private boolean matchesAny(List<String> patterns, String path) {

@@ -2,6 +2,7 @@ package com.talentlens.candidate;
 
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
 
@@ -10,6 +11,9 @@ import com.talentlens.common.PageQuery;
 import com.talentlens.common.PageResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -57,6 +61,28 @@ public class CandidateController {
             @RequestParam(defaultValue = "createdAt,desc") String sort) {
         return service.findAll(q, skill, tag, minExperience, source, resumeQuery,
                 PageQuery.of(page, size, sort, SORTABLE_FIELDS));
+    }
+
+    /**
+     * Downloads the candidates matching the list filters as a CSV file, in the requested order, up to
+     * {@value CandidateService#MAX_EXPORT_ROWS} rows.
+     */
+    @GetMapping("/export")
+    public ResponseEntity<String> export(@RequestParam(required = false) String q,
+            @RequestParam(required = false) List<String> skill,
+            @RequestParam(required = false) List<String> tag,
+            @RequestParam(required = false) Double minExperience,
+            @RequestParam(required = false) CandidateSource source,
+            @RequestParam(required = false) String resumeQuery,
+            @RequestParam(defaultValue = "createdAt,desc") String sort) {
+        Sort order = PageQuery.of(0, 1, sort, SORTABLE_FIELDS).getSort();
+        List<CandidateResponse> candidates = service.findAllForExport(q, skill, tag, minExperience, source,
+                resumeQuery, order);
+        ContentDisposition disposition = ContentDisposition.attachment().filename("candidates.csv").build();
+        return ResponseEntity.ok()
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .body(CandidateCsvWriter.write(candidates));
     }
 
     @GetMapping("/{id}")
