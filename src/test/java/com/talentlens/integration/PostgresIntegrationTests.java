@@ -146,6 +146,18 @@ class PostgresIntegrationTests {
     }
 
     @Test
+    void findsDuplicatesByPhoneDigits() throws Exception {
+        Long id = candidate("Asha Verma", "asha@example.com", null);
+        Candidate saved = candidateRepository.findById(id).orElseThrow();
+        saved.setPhone("+91 (98) 765-43210");
+        candidateRepository.save(saved);
+
+        mockMvc.perform(get("/api/v1/candidates/duplicates").param("phone", "919876543210"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].fullName", contains("Asha Verma")));
+    }
+
+    @Test
     void createsAJobAndAnApplicationThroughTheApi() throws Exception {
         mockMvc.perform(post("/api/v1/jobs").contentType(MediaType.APPLICATION_JSON)
                         .content("""
