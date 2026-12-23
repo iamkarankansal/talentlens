@@ -15,6 +15,7 @@ import com.talentlens.common.ResourceNotFoundException;
 import com.talentlens.config.CacheConfig;
 import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import org.springframework.cache.annotation.CacheEvict;
@@ -38,6 +39,10 @@ public class CandidateService {
     private static final int MAX_RESUME_QUERY_WORDS = 20;
     private static final int MAX_TAGS = 20;
     private static final int MAX_TAG_LENGTH = 50;
+    /** The most matches a duplicate check returns. */
+    private static final int MAX_DUPLICATES = 50;
+    /** Characters a stored phone number may hold besides its digits. */
+    private static final List<String> PHONE_SEPARATORS = List.of(" ", "(", ")", ".", "-", "+");
     /** Parsed experience above this is a parsing mistake rather than a career. */
     private static final double MAX_EXPERIENCE_YEARS = 60.0;
 
@@ -81,6 +86,40 @@ public class CandidateService {
                                                     String resumeQuery, Sort sort) {
         Specification<Candidate> spec = filters(search, skills, tags, minExperience, source, resumeQuery);
         return repository.findAll(spec, PageRequest.of(0, MAX_EXPORT_ROWS, sort)).stream()
+                .map(CandidateResponse::from)
+                .toList();
+    }
+
+    /**
+     * Finds existing candidates that look like the same person: the same email ignoring case, or a phone
+     * number with the same digits once spaces, brackets, dots, dashes and a leading plus are ignored. At
+     * least one of the two must be given; a phone without digits is refused. Matches come back oldest first.
+     */
+    @Transactional(readOnly = true)
+    public List<CandidateResponse> findDuplicates(String email, String phone) {
+        String normalizedEmail = email == null || email.isBlank() ? null : normalize(email);
+        String digits = phone == null || phone.isBlank() ? null : phoneDigits(phone);
+        if (normalizedEmail == null && digits == null) {
+            throw new BadRequestException("email or phone is required");
+        }
+        if (digits != null && digits.isEmpty()) {
+            throw new BadRequestException("phone must contain digits");
+        }
+        Specification<Candidate> spec = (root, query, cb) -> {
+            List<Predicate> matches = new ArrayList<>();
+            if (normalizedEmail != null) {
+                matches.add(cb.equal(cb.lower(root.<String>get("email")), normalizedEmail));
+            }
+            if (digits != null) {
+                Expression<String> stored = root.<String>get("phone");
+                for (String separator : PHONE_SEPARATORS) {
+                    stored = cb.function("replace", String.class, stored, cb.literal(separator), cb.literal(""));
+                }
+                matches.add(cb.and(cb.isNotNull(root.get("phone")), cb.equal(stored, digits)));
+            }
+            return cb.or(matches.toArray(new Predicate[0]));
+        };
+        return repository.findAll(spec, PageRequest.of(0, MAX_DUPLICATES, Sort.by("id"))).stream()
                 .map(CandidateResponse::from)
                 .toList();
     }
@@ -318,6 +357,20 @@ public class CandidateService {
             throw new BadRequestException("tag must be at most " + MAX_TAG_LENGTH + " characters");
         }
         return value;
+    }
+
+    /**
+     * Keeps only the digits of a phone number, so "+91 (98) 765-43210" and "919876543210" compare equal.
+     */
+    static String phoneDigits(String phone) {
+        StringBuilder digits = new StringBuilder();
+        for (int i = 0; i < phone.length(); i++) {
+            char c = phone.charAt(i);
+            if (c >= '0' && c <= '9') {
+                digits.append(c);
+            }
+        }
+        return digits.toString();
     }
 
     private String normalize(String email) {

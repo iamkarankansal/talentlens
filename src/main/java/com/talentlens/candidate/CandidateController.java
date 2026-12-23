@@ -85,6 +85,16 @@ public class CandidateController {
                 .body(CandidateCsvWriter.write(candidates));
     }
 
+    /**
+     * Lists existing candidates with the given email (ignoring case) or the same phone digits, so a
+     * recruiter can check for a duplicate before adding someone.
+     */
+    @GetMapping("/duplicates")
+    public List<CandidateResponse> findDuplicates(@RequestParam(required = false) String email,
+            @RequestParam(required = false) String phone) {
+        return service.findDuplicates(email, phone);
+    }
+
     @GetMapping("/{id}")
     public CandidateResponse findById(@PathVariable Long id) {
         return service.findById(id);

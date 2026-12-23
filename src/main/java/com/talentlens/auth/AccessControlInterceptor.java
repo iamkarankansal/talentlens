@@ -13,7 +13,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
  * Requires a {@code RECRUITER} or {@code ADMIN} bearer token for every write request and every AI endpoint under
- * {@code /api/v1}, and for the candidate CSV export. Logging in and registering stay open, and so do plain reads.
+ * {@code /api/v1}, and for the candidate CSV export and duplicate check. Logging in and registering stay open, and so do plain reads.
  * Only registered when {@code talentlens.security.auth-enforced=true}.
  */
 public class AccessControlInterceptor implements HandlerInterceptor {
@@ -29,8 +29,9 @@ public class AccessControlInterceptor implements HandlerInterceptor {
     private static final List<String> AI_PATHS = List.of("/api/v1/assistant/**", "/api/v1/jobs/*/matches",
             "/api/v1/jobs/*/matches/**");
 
-    /** Bulk downloads of candidate contact details, staff only even though they are reads. */
-    private static final List<String> EXPORT_PATHS = List.of("/api/v1/candidates/export");
+    /** Bulk downloads and lookups of candidate contact details, staff only even though they are reads. */
+    private static final List<String> EXPORT_PATHS = List.of("/api/v1/candidates/export",
+            "/api/v1/candidates/duplicates");
 
     private final AuthService authService;
     private final AntPathMatcher matcher = new AntPathMatcher();
