@@ -96,7 +96,7 @@ Target: v1.2 by 11 January 2027. Recruiter analytics, interviews, notifications 
 - [x] Candidate source (referral, job board, careers site, agency, other) recorded on the candidate and filterable
 - [x] Resume keyword search: `resumeQuery` on the candidate list matches words in the resume text
 - [x] CSV export of the candidate list, honouring the list filters
-- [ ] Duplicate check: `GET /api/v1/candidates/duplicates` finds existing candidates with the same email or phone digits
+- [x] Duplicate check: `GET /api/v1/candidates/duplicates` finds existing candidates with the same email or phone digits
 
 ### Interviews
 - [ ] Interview scheduling: schedule an interview for an application (start time, duration, interviewer, mode) and list its interviews

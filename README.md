@@ -20,6 +20,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Candidate source: where a candidate came from (`REFERRAL`, `JOB_BOARD`, `CAREERS_SITE`, `AGENCY` or `OTHER`), optional, recorded on create or update, returned with the candidate and filterable on the candidate list
 - Resume keyword search: `resumeQuery` on the candidate list finds candidates whose resume text contains every given word
 - CSV export of the candidate list at `GET /api/v1/candidates/export`, honouring the same search, filters and sort as the list, up to 5,000 rows, with skills and tags joined by `; ` and spreadsheet formulas neutralised
+- Duplicate check at `GET /api/v1/candidates/duplicates`: existing candidates with the same email (ignoring case) or the same phone digits (ignoring spaces, brackets, dots, dashes and `+`), oldest first, so recruiters can look before adding someone
 - Candidate input checks: names, emails and phone numbers are trimmed, emails lower-cased, phone numbers must have 7 to 15 digits with common separators, and names and emails are length-limited
 - Applications: a candidate applies to an open job once, and the application starts in the `APPLIED` stage of the hiring pipeline
 - Application status changes that follow the pipeline, and paginated application lists per job (filterable by status) and per candidate
@@ -198,6 +199,7 @@ Steps 3, 4 (embedding), 5, 6 and 7 (email) call OpenAI; everything else works wi
 | `POST` | `/api/v1/candidates` | Create a candidate |
 | `GET` | `/api/v1/candidates` | List candidates (paginated; search with `q`, filter with `skill`, `tag`, `minExperience`, `source`, `resumeQuery`) |
 | `GET` | `/api/v1/candidates/export` | Download the candidate list as CSV (same `q`, filters and `sort` as the list; staff only when `AUTH_ENFORCED=true`) |
+| `GET` | `/api/v1/candidates/duplicates` | Find candidates with the same `email` or `phone` digits (at least one required; staff only when `AUTH_ENFORCED=true`) |
 | `GET` `PUT` `DELETE` | `/api/v1/candidates/{id}` | Read, update or delete a candidate |
 | `POST` `GET` | `/api/v1/candidates/{id}/tags` | Add a tag (`tag`) to a candidate or list its tags |
 | `DELETE` | `/api/v1/candidates/{id}/tags/{tag}` | Remove a tag from a candidate |
@@ -479,7 +481,7 @@ Creating, updating, deleting and restoring a job, changing its status, moving an
 curl "localhost:8080/api/v1/audit-events?entityType=JOB&entityId=1" -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
-Access control is off by default so existing clients keep working. Set `AUTH_ENFORCED=true` and every `POST`, `PUT`, `PATCH` or `DELETE` under `/api/v1`, plus the AI endpoints (`/api/v1/assistant/**` and `/api/v1/jobs/{jobId}/matches/**`, reads included) and the candidate CSV export (`/api/v1/candidates/export`), needs a `RECRUITER` or `ADMIN` bearer token: no or an invalid token returns `401`, a `CANDIDATE` token `403`. Logging in, registering (`POST /api/v1/users`) and other reads stay open.
+Access control is off by default so existing clients keep working. Set `AUTH_ENFORCED=true` and every `POST`, `PUT`, `PATCH` or `DELETE` under `/api/v1`, plus the AI endpoints (`/api/v1/assistant/**` and `/api/v1/jobs/{jobId}/matches/**`, reads included) the candidate CSV export (`/api/v1/candidates/export`) and the duplicate check (`/api/v1/candidates/duplicates`), needs a `RECRUITER` or `ADMIN` bearer token: no or an invalid token returns `401`, a `CANDIDATE` token `403`. Logging in, registering (`POST /api/v1/users`) and other reads stay open.
 
 Single jobs (`GET /api/v1/jobs/{id}`), candidate rankings (per job and `limit`), match explanations (per job and candidate) and the required skills the model extracts for skill-gap reports (per job) are cached. `CACHE_TYPE` picks the backend: `simple` (the default) keeps entries in memory on each instance, `redis` stores them in Redis so every instance shares them, and `none` turns caching off. Redis entries expire after `CACHE_TTL` and are stored under keys starting with `talentlens:`. Updating or deleting a job, changing a candidate (details, resume or parsed profile) or computing a new embedding clears the affected entries, so a cached result never outlives the data it was built from. `docker compose up` starts Redis and runs the application with `CACHE_TYPE=redis`; set `REDIS_HEALTH_ENABLED=true` with Redis so `/actuator/health` reports its status.
 
