@@ -26,6 +26,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Application status changes that follow the pipeline, and paginated application lists per job (filterable by status) and per candidate
 - Application status history: every stage an application enters is recorded with its time
 - Recruiter notes on applications, listed oldest first
+- Interview scheduling: interviews for an open application with a start time, duration, interviewer and mode (`VIDEO`, `PHONE`, `ONSITE`), listed earliest first
 - Pipeline summary: how many of a job's applications sit in each stage
 - Stage durations: the average time a job's applications spent in each stage, from their status history
 - Application trend: how many applications a job received on each of the last 30 days (or any window up to a year)
@@ -53,7 +54,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Rate limiting on AI endpoints per client, answered with `429` and `Retry-After`
 - Configurable retries with exponential backoff and connect and read timeouts for calls to the model provider
 - Optional access control: with `AUTH_ENFORCED=true`, write and AI endpoints need a `RECRUITER` or `ADMIN` token
-- Audit log of job changes, application stage changes, recruiter notes and application deletions, with the acting user, readable by admins
+- Audit log of job changes, application stage changes, recruiter notes, scheduled interviews and application deletions, with the acting user, readable by admins
 - OpenAPI 3 description of the API with a Swagger UI to try it out
 - Correlation IDs: a well-formed `X-Request-Id` is kept (or a UUID generated), echoed in every response and written to every log line for that request
 - Structured JSON logging: `LOG_FORMAT=json` (Elastic Common Schema) or `logstash` writes one JSON object per log line, request id included
@@ -211,6 +212,7 @@ Steps 3, 4 (embedding), 5, 6 and 7 (email) call OpenAI; everything else works wi
 | `PUT` | `/api/v1/applications/{id}/status` | Move an application to another stage (`status`) |
 | `GET` | `/api/v1/applications/{id}/history` | List the application's stage changes, oldest first |
 | `POST` `GET` | `/api/v1/applications/{id}/notes` | Add a recruiter note (`body`, optional `author`) or list the notes, oldest first |
+| `POST` `GET` | `/api/v1/applications/{id}/interviews` | Schedule an interview (`startsAt`, `durationMinutes`, `interviewer`, `mode`) or list the application's interviews, earliest first |
 | `GET` | `/api/v1/jobs/{jobId}/applications` | List a job's applications (paginated; filter with `status`) |
 | `GET` | `/api/v1/jobs/{jobId}/pipeline` | Count the job's applications in each stage |
 | `GET` | `/api/v1/jobs/{jobId}/stage-durations` | Average hours the job's applications spent in each open stage |
@@ -327,6 +329,15 @@ curl -X POST localhost:8080/api/v1/applications/1/notes \
   -H 'Content-Type: application/json' \
   -d '{"body":"Strong Kafka background, ask about on-call","author":"Priya"}'
 curl localhost:8080/api/v1/applications/1/notes
+```
+
+Interviews are scheduled per application. `POST /api/v1/applications/{id}/interviews` takes `startsAt` (an ISO-8601 instant in the future), `durationMinutes` (15 to 480), `interviewer` (up to 100 characters, trimmed) and `mode` (`VIDEO`, `PHONE` or `ONSITE`), and returns the interview with its `id`, computed `endsAt` and `status` (`SCHEDULED`). Applications that are `HIRED`, `REJECTED` or `WITHDRAWN` cannot get new interviews (`409`). `GET` on the same path lists the application's interviews earliest first. Deleting an application deletes its interviews.
+
+```bash
+curl -X POST localhost:8080/api/v1/applications/1/interviews \
+  -H 'Content-Type: application/json' \
+  -d '{"startsAt":"2027-01-08T10:30:00Z","durationMinutes":45,"interviewer":"Priya Nair","mode":"VIDEO"}'
+curl localhost:8080/api/v1/applications/1/interviews
 ```
 
 `GET /api/v1/jobs/{jobId}/pipeline` summarises a job's pipeline: the `total` number of applications and, under `stages`, the count in every stage in pipeline order, with `0` for empty stages. An unknown job returns `404`.
