@@ -1,0 +1,171 @@
+package com.talentlens.interview;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.talentlens.application.ApplicationRepository;
+import com.talentlens.candidate.Candidate;
+import com.talentlens.candidate.CandidateRepository;
+import com.talentlens.job.Job;
+import com.talentlens.job.JobRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.RequestBuilder;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class InterviewApiTests {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private InterviewRepository interviewRepository;
+
+    @Autowired
+    private ApplicationRepository applicationRepository;
+
+    @Autowired
+    private CandidateRepository candidateRepository;
+
+    @Autowired
+    private JobRepository jobRepository;
+
+    @BeforeEach
+    void clean() {
+        interviewRepository.deleteAll();
+        applicationRepository.deleteAll();
+        candidateRepository.deleteAll();
+        jobRepository.deleteAll();
+    }
+
+    @Test
+    void schedulesInterviewsAndListsThemEarliestFirst() throws Exception {
+        Long id = apply();
+        Instant later = Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MINUTES);
+        Instant sooner = Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MINUTES);
+
+        mockMvc.perform(schedule(id, interview(later, 60, "  Priya Nair  ", "VIDEO")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id", notNullValue()))
+                .andExpect(jsonPath("$.applicationId", is(id.intValue())))
+                .andExpect(jsonPath("$.startsAt", is(later.toString())))
+                .andExpect(jsonPath("$.endsAt", is(later.plus(60, ChronoUnit.MINUTES).toString())))
+                .andExpect(jsonPath("$.durationMinutes", is(60)))
+                .andExpect(jsonPath("$.interviewer", is("Priya Nair")))
+                .andExpect(jsonPath("$.mode", is("VIDEO")))
+                .andExpect(jsonPath("$.status", is("SCHEDULED")))
+                .andExpect(jsonPath("$.createdAt", notNullValue()));
+        mockMvc.perform(schedule(id, interview(sooner, 30, "Rahul Mehta", "PHONE")))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/v1/applications/" + id + "/interviews"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[*].interviewer", contains("Rahul Mehta", "Priya Nair")))
+                .andExpect(jsonPath("$[*].mode", contains("PHONE", "VIDEO")));
+    }
+
+    @Test
+    void rejectsInvalidInterviews() throws Exception {
+        Long id = apply();
+        Instant future = Instant.now().plus(2, ChronoUnit.DAYS);
+
+        mockMvc.perform(schedule(id, interview(Instant.now().minus(1, ChronoUnit.HOURS), 60, "Priya", "VIDEO")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.startsAt", is("startsAt must be in the future")));
+        mockMvc.perform(schedule(id, interview(future, 5, "Priya", "VIDEO")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.durationMinutes", is("durationMinutes must be between 15 and 480")));
+        mockMvc.perform(schedule(id, interview(future, 60, " ", "VIDEO")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.interviewer", is("interviewer is required")));
+        mockMvc.perform(schedule(id, "{\"startsAt\":\"" + future + "\",\"durationMinutes\":60,\"interviewer\":\"Priya\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.mode", is("mode is required")));
+        mockMvc.perform(schedule(id, interview(future, 60, "Priya", "CARRIER_PIGEON")))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/v1/applications/" + id + "/interviews"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void refusesInterviewsForClosedApplications() throws Exception {
+        Long id = apply();
+        mockMvc.perform(put("/api/v1/applications/" + id + "/status").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"REJECTED\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(schedule(id, interview(Instant.now().plus(1, ChronoUnit.DAYS), 45, "Priya", "ONSITE")))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void deletingTheApplicationDeletesItsInterviews() throws Exception {
+        Long id = apply();
+        mockMvc.perform(schedule(id, interview(Instant.now().plus(1, ChronoUnit.DAYS), 45, "Priya", "ONSITE")))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(delete("/api/v1/applications/" + id)).andExpect(status().isNoContent());
+
+        assertThat(interviewRepository.findByApplicationIdOrderByStartsAtAscIdAsc(id)).isEmpty();
+        mockMvc.perform(get("/api/v1/applications/" + id + "/interviews")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void returnsNotFoundForAnUnknownApplication() throws Exception {
+        mockMvc.perform(schedule(999999L, interview(Instant.now().plus(1, ChronoUnit.DAYS), 60, "Priya", "VIDEO")))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/applications/999999/interviews")).andExpect(status().isNotFound());
+    }
+
+    private Long apply() throws Exception {
+        Candidate candidate = new Candidate();
+        candidate.setFullName("Asha Verma");
+        candidate.setEmail("asha.verma@example.com");
+        candidate = candidateRepository.save(candidate);
+
+        Job job = new Job();
+        job.setTitle("Backend Engineer");
+        job.setDescription("Java and Spring Boot");
+        job = jobRepository.save(job);
+
+        String body = mockMvc.perform(post("/api/v1/applications").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"candidateId\":" + candidate.getId() + ",\"jobId\":" + job.getId() + "}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(body).get("id").asLong();
+    }
+
+    private static String interview(Instant startsAt, int durationMinutes, String interviewer, String mode) {
+        return "{\"startsAt\":\"" + startsAt + "\",\"durationMinutes\":" + durationMinutes
+                + ",\"interviewer\":\"" + interviewer + "\",\"mode\":\"" + mode + "\"}";
+    }
+
+    private RequestBuilder schedule(Long id, String json) {
+        return post("/api/v1/applications/" + id + "/interviews").contentType(MediaType.APPLICATION_JSON).content(json);
+    }
+}
