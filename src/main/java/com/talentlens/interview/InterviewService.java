@@ -1,5 +1,6 @@
 package com.talentlens.interview;
 
+import java.time.Instant;
 import java.util.List;
 
 import com.talentlens.application.Application;
@@ -15,6 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class InterviewService {
 
+    /** The longest interview allowed, which bounds how far back an overlapping interview can start. */
+    static final int MAX_DURATION_MINUTES = 480;
+
     private final InterviewRepository repository;
     private final ApplicationRepository applications;
     private final AuditService auditService;
@@ -26,15 +30,22 @@ public class InterviewService {
         this.auditService = auditService;
     }
 
-    /** Schedules an interview for an application that is still open, that is, not hired, rejected or withdrawn. */
+    /**
+     * Schedules an interview for an application that is still open, that is, not hired, rejected or withdrawn.
+     * The interviewer must be free: an overlap with another of their scheduled interviews is refused.
+     */
     public InterviewResponse schedule(Long applicationId, InterviewRequest request) {
         Application application = getApplicationOrThrow(applicationId);
         if (application.getStatus().isFinal()) {
             throw new ConflictException("Application " + applicationId + " is " + application.getStatus()
                     + " and cannot get new interviews");
         }
-        Interview saved = repository.save(new Interview(applicationId, request.startsAt(), request.durationMinutes(),
-                request.interviewer().strip(), request.mode()));
+        String interviewer = request.interviewer().strip();
+        Instant startsAt = request.startsAt();
+        Instant endsAt = startsAt.plusSeconds(request.durationMinutes() * 60L);
+        ensureInterviewerIsFree(interviewer, startsAt, endsAt);
+        Interview saved = repository.save(new Interview(applicationId, startsAt, request.durationMinutes(),
+                interviewer, request.mode()));
         auditService.record(AuditAction.INTERVIEW_SCHEDULED, AuditService.APPLICATION, applicationId,
                 "Interview " + saved.getId() + " with " + saved.getInterviewer() + " at " + saved.getStartsAt());
         return InterviewResponse.from(saved);
@@ -47,6 +58,19 @@ public class InterviewService {
         return repository.findByApplicationIdOrderByStartsAtAscIdAsc(applicationId).stream()
                 .map(InterviewResponse::from)
                 .toList();
+    }
+
+    /** Interviews overlap when each starts before the other ends; back-to-back interviews are allowed. */
+    private void ensureInterviewerIsFree(String interviewer, Instant startsAt, Instant endsAt) {
+        Instant earliestOverlappingStart = startsAt.minusSeconds(MAX_DURATION_MINUTES * 60L);
+        repository.findByInterviewerIgnoreCaseAndStatusAndStartsAtBetween(interviewer, InterviewStatus.SCHEDULED,
+                        earliestOverlappingStart, endsAt).stream()
+                .filter(other -> other.getStartsAt().isBefore(endsAt) && other.getEndsAt().isAfter(startsAt))
+                .findFirst()
+                .ifPresent(other -> {
+                    throw new ConflictException(interviewer + " already has interview " + other.getId() + " from "
+                            + other.getStartsAt() + " to " + other.getEndsAt());
+                });
     }
 
     private Application getApplicationOrThrow(Long id) {
