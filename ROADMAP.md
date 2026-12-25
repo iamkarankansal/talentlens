@@ -100,7 +100,7 @@ Target: v1.2 by 11 January 2027. Recruiter analytics, interviews, notifications 
 
 ### Interviews
 - [x] Interview scheduling: schedule an interview for an application (start time, duration, interviewer, mode) and list its interviews
-- [ ] Interviewer conflicts: an interview overlapping another for the same interviewer is refused with `409`
+- [x] Interviewer conflicts: an interview overlapping another for the same interviewer is refused with `409`
 - [ ] Reschedule and cancel interviews; cancelled interviews stay listed with their status
 - [ ] Interview feedback: a 1-5 rating, a hire recommendation and comments recorded per interview
 - [ ] Upcoming interviews across all applications, filtered by interviewer and date range

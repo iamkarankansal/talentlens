@@ -26,7 +26,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Application status changes that follow the pipeline, and paginated application lists per job (filterable by status) and per candidate
 - Application status history: every stage an application enters is recorded with its time
 - Recruiter notes on applications, listed oldest first
-- Interview scheduling: interviews for an open application with a start time, duration, interviewer and mode (`VIDEO`, `PHONE`, `ONSITE`), listed earliest first
+- Interview scheduling: interviews for an open application with a start time, duration, interviewer and mode (`VIDEO`, `PHONE`, `ONSITE`), listed earliest first; an interview that overlaps another for the same interviewer is refused
 - Pipeline summary: how many of a job's applications sit in each stage
 - Stage durations: the average time a job's applications spent in each stage, from their status history
 - Application trend: how many applications a job received on each of the last 30 days (or any window up to a year)
@@ -331,7 +331,7 @@ curl -X POST localhost:8080/api/v1/applications/1/notes \
 curl localhost:8080/api/v1/applications/1/notes
 ```
 
-Interviews are scheduled per application. `POST /api/v1/applications/{id}/interviews` takes `startsAt` (an ISO-8601 instant in the future), `durationMinutes` (15 to 480), `interviewer` (up to 100 characters, trimmed) and `mode` (`VIDEO`, `PHONE` or `ONSITE`), and returns the interview with its `id`, computed `endsAt` and `status` (`SCHEDULED`). Applications that are `HIRED`, `REJECTED` or `WITHDRAWN` cannot get new interviews (`409`). `GET` on the same path lists the application's interviews earliest first. Deleting an application deletes its interviews.
+Interviews are scheduled per application. `POST /api/v1/applications/{id}/interviews` takes `startsAt` (an ISO-8601 instant in the future), `durationMinutes` (15 to 480), `interviewer` (up to 100 characters, trimmed) and `mode` (`VIDEO`, `PHONE` or `ONSITE`), and returns the interview with its `id`, computed `endsAt` and `status` (`SCHEDULED`). Applications that are `HIRED`, `REJECTED` or `WITHDRAWN` cannot get new interviews (`409`). An interviewer cannot be double-booked: an interview that overlaps one of their scheduled interviews on any application returns `409` naming the clashing interview. Interviewer names are compared ignoring case and surrounding spaces, and back-to-back interviews (one ending exactly when the next starts) are allowed. `GET` on the same path lists the application's interviews earliest first. Deleting an application deletes its interviews.
 
 ```bash
 curl -X POST localhost:8080/api/v1/applications/1/interviews \
