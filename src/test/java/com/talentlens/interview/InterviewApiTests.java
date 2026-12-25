@@ -2,6 +2,7 @@ package com.talentlens.interview;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
@@ -113,6 +114,45 @@ class InterviewApiTests {
     }
 
     @Test
+    void refusesAnInterviewThatOverlapsTheSameInterviewersSchedule() throws Exception {
+        Long first = apply("asha.verma@example.com");
+        Long second = apply("vikram.rao@example.com");
+        Instant start = Instant.now().plus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.HOURS);
+        mockMvc.perform(schedule(first, interview(start, 60, "Priya Nair", "VIDEO")))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(schedule(second, interview(start.plus(30, ChronoUnit.MINUTES), 60, "priya nair", "PHONE")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message", containsString("priya nair already has interview")));
+        mockMvc.perform(schedule(second, interview(start.minus(30, ChronoUnit.MINUTES), 45, " Priya Nair ", "ONSITE")))
+                .andExpect(status().isConflict());
+        mockMvc.perform(schedule(first, interview(start.minus(4, ChronoUnit.HOURS), 480, "Priya Nair", "ONSITE")))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(get("/api/v1/applications/" + second + "/interviews"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void allowsBackToBackInterviewsAndOtherInterviewersAtTheSameTime() throws Exception {
+        Long first = apply("asha.verma@example.com");
+        Long second = apply("vikram.rao@example.com");
+        Instant start = Instant.now().plus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.HOURS);
+        mockMvc.perform(schedule(first, interview(start, 60, "Priya Nair", "VIDEO")))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(schedule(second, interview(start.plus(60, ChronoUnit.MINUTES), 30, "Priya Nair", "VIDEO")))
+                .andExpect(status().isCreated());
+        mockMvc.perform(schedule(second, interview(start.minus(30, ChronoUnit.MINUTES), 30, "Priya Nair", "PHONE")))
+                .andExpect(status().isCreated());
+        mockMvc.perform(schedule(second, interview(start, 60, "Rahul Mehta", "ONSITE")))
+                .andExpect(status().isCreated());
+
+        assertThat(interviewRepository.count()).isEqualTo(4);
+    }
+
+    @Test
     void refusesInterviewsForClosedApplications() throws Exception {
         Long id = apply();
         mockMvc.perform(put("/api/v1/applications/" + id + "/status").contentType(MediaType.APPLICATION_JSON)
@@ -143,9 +183,13 @@ class InterviewApiTests {
     }
 
     private Long apply() throws Exception {
+        return apply("asha.verma@example.com");
+    }
+
+    private Long apply(String email) throws Exception {
         Candidate candidate = new Candidate();
         candidate.setFullName("Asha Verma");
-        candidate.setEmail("asha.verma@example.com");
+        candidate.setEmail(email);
         candidate = candidateRepository.save(candidate);
 
         Job job = new Job();
