@@ -26,7 +26,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Application status changes that follow the pipeline, and paginated application lists per job (filterable by status) and per candidate
 - Application status history: every stage an application enters is recorded with its time
 - Recruiter notes on applications, listed oldest first
-- Interview scheduling: interviews for an open application with a start time, duration, interviewer and mode (`VIDEO`, `PHONE`, `ONSITE`), listed earliest first; an interview that overlaps another for the same interviewer is refused
+- Interview scheduling: interviews for an open application with a start time, duration, interviewer and mode (`VIDEO`, `PHONE`, `ONSITE`), listed earliest first; an interview that overlaps another for the same interviewer is refused; interviews can be rescheduled or cancelled, and cancelled ones stay listed
 - Pipeline summary: how many of a job's applications sit in each stage
 - Stage durations: the average time a job's applications spent in each stage, from their status history
 - Application trend: how many applications a job received on each of the last 30 days (or any window up to a year)
@@ -54,7 +54,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Rate limiting on AI endpoints per client, answered with `429` and `Retry-After`
 - Configurable retries with exponential backoff and connect and read timeouts for calls to the model provider
 - Optional access control: with `AUTH_ENFORCED=true`, write and AI endpoints need a `RECRUITER` or `ADMIN` token
-- Audit log of job changes, application stage changes, recruiter notes, scheduled interviews and application deletions, with the acting user, readable by admins
+- Audit log of job changes, application stage changes, recruiter notes, scheduled, rescheduled and cancelled interviews and application deletions, with the acting user, readable by admins
 - OpenAPI 3 description of the API with a Swagger UI to try it out
 - Correlation IDs: a well-formed `X-Request-Id` is kept (or a UUID generated), echoed in every response and written to every log line for that request
 - Structured JSON logging: `LOG_FORMAT=json` (Elastic Common Schema) or `logstash` writes one JSON object per log line, request id included
@@ -213,6 +213,8 @@ Steps 3, 4 (embedding), 5, 6 and 7 (email) call OpenAI; everything else works wi
 | `GET` | `/api/v1/applications/{id}/history` | List the application's stage changes, oldest first |
 | `POST` `GET` | `/api/v1/applications/{id}/notes` | Add a recruiter note (`body`, optional `author`) or list the notes, oldest first |
 | `POST` `GET` | `/api/v1/applications/{id}/interviews` | Schedule an interview (`startsAt`, `durationMinutes`, `interviewer`, `mode`) or list the application's interviews, earliest first |
+| `POST` | `/api/v1/interviews/{id}/reschedule` | Move a scheduled interview to a new `startsAt`, optionally with a new `durationMinutes` |
+| `POST` | `/api/v1/interviews/{id}/cancel` | Cancel a scheduled interview; it stays listed as `CANCELLED` |
 | `GET` | `/api/v1/jobs/{jobId}/applications` | List a job's applications (paginated; filter with `status`) |
 | `GET` | `/api/v1/jobs/{jobId}/pipeline` | Count the job's applications in each stage |
 | `GET` | `/api/v1/jobs/{jobId}/stage-durations` | Average hours the job's applications spent in each open stage |
@@ -333,11 +335,17 @@ curl localhost:8080/api/v1/applications/1/notes
 
 Interviews are scheduled per application. `POST /api/v1/applications/{id}/interviews` takes `startsAt` (an ISO-8601 instant in the future), `durationMinutes` (15 to 480), `interviewer` (up to 100 characters, trimmed) and `mode` (`VIDEO`, `PHONE` or `ONSITE`), and returns the interview with its `id`, computed `endsAt` and `status` (`SCHEDULED`). Applications that are `HIRED`, `REJECTED` or `WITHDRAWN` cannot get new interviews (`409`). An interviewer cannot be double-booked: an interview that overlaps one of their scheduled interviews on any application returns `409` naming the clashing interview. Interviewer names are compared ignoring case and surrounding spaces, and back-to-back interviews (one ending exactly when the next starts) are allowed. `GET` on the same path lists the application's interviews earliest first. Deleting an application deletes its interviews.
 
+`POST /api/v1/interviews/{id}/reschedule` moves a `SCHEDULED` interview to a new `startsAt` (in the future) and, if given, a new `durationMinutes` (15 to 480); otherwise the duration stays the same. The same double-booking check applies at the new time, ignoring the interview being moved, and the application must still be open (`409` otherwise). `POST /api/v1/interviews/{id}/cancel` sets the status to `CANCELLED`: the interview stays in the application's list, no longer blocks the interviewer's time, and can be cancelled even after the application has closed. A cancelled interview cannot be rescheduled or cancelled again (`409`), and an unknown interview returns `404`. Both changes are written to the audit log.
+
 ```bash
 curl -X POST localhost:8080/api/v1/applications/1/interviews \
   -H 'Content-Type: application/json' \
   -d '{"startsAt":"2027-01-08T10:30:00Z","durationMinutes":45,"interviewer":"Priya Nair","mode":"VIDEO"}'
 curl localhost:8080/api/v1/applications/1/interviews
+curl -X POST localhost:8080/api/v1/interviews/1/reschedule \
+  -H 'Content-Type: application/json' \
+  -d '{"startsAt":"2027-01-09T11:00:00Z"}'
+curl -X POST localhost:8080/api/v1/interviews/1/cancel
 ```
 
 `GET /api/v1/jobs/{jobId}/pipeline` summarises a job's pipeline: the `total` number of applications and, under `stages`, the count in every stage in pipeline order, with `0` for empty stages. An unknown job returns `404`.
