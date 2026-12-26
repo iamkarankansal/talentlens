@@ -33,4 +33,15 @@ public class InterviewController {
     public List<InterviewResponse> list(@PathVariable Long id) {
         return service.listForApplication(id);
     }
+
+    @PostMapping("/api/v1/interviews/{id}/reschedule")
+    public InterviewResponse reschedule(@PathVariable Long id,
+            @Valid @RequestBody InterviewRescheduleRequest request) {
+        return service.reschedule(id, request);
+    }
+
+    @PostMapping("/api/v1/interviews/{id}/cancel")
+    public InterviewResponse cancel(@PathVariable Long id) {
+        return service.cancel(id);
+    }
 }

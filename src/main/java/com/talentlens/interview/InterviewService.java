@@ -2,6 +2,7 @@ package com.talentlens.interview;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 
 import com.talentlens.application.Application;
 import com.talentlens.application.ApplicationRepository;
@@ -43,11 +44,46 @@ public class InterviewService {
         String interviewer = request.interviewer().strip();
         Instant startsAt = request.startsAt();
         Instant endsAt = startsAt.plusSeconds(request.durationMinutes() * 60L);
-        ensureInterviewerIsFree(interviewer, startsAt, endsAt);
+        ensureInterviewerIsFree(interviewer, startsAt, endsAt, null);
         Interview saved = repository.save(new Interview(applicationId, startsAt, request.durationMinutes(),
                 interviewer, request.mode()));
         auditService.record(AuditAction.INTERVIEW_SCHEDULED, AuditService.APPLICATION, applicationId,
                 "Interview " + saved.getId() + " with " + saved.getInterviewer() + " at " + saved.getStartsAt());
+        return InterviewResponse.from(saved);
+    }
+
+    /**
+     * Moves a scheduled interview to a new time, keeping its duration unless a new one is given. The application
+     * must still be open and the interviewer free at the new time, not counting this interview itself.
+     */
+    public InterviewResponse reschedule(Long id, InterviewRescheduleRequest request) {
+        Interview interview = getScheduledOrThrow(id, "rescheduled");
+        Application application = getApplicationOrThrow(interview.getApplicationId());
+        if (application.getStatus().isFinal()) {
+            throw new ConflictException("Application " + application.getId() + " is " + application.getStatus()
+                    + " and its interviews cannot be rescheduled");
+        }
+        int durationMinutes = request.durationMinutes() != null
+                ? request.durationMinutes() : interview.getDurationMinutes();
+        Instant startsAt = request.startsAt();
+        Instant endsAt = startsAt.plusSeconds(durationMinutes * 60L);
+        ensureInterviewerIsFree(interview.getInterviewer(), startsAt, endsAt, interview.getId());
+        Instant previousStart = interview.getStartsAt();
+        interview.reschedule(startsAt, durationMinutes);
+        Interview saved = repository.save(interview);
+        auditService.record(AuditAction.INTERVIEW_RESCHEDULED, AuditService.APPLICATION, saved.getApplicationId(),
+                "Interview " + saved.getId() + " moved from " + previousStart + " to " + saved.getStartsAt());
+        return InterviewResponse.from(saved);
+    }
+
+    /** Cancels a scheduled interview. It stays listed with status {@code CANCELLED} and frees the interviewer. */
+    public InterviewResponse cancel(Long id) {
+        Interview interview = getScheduledOrThrow(id, "cancelled");
+        interview.cancel();
+        Interview saved = repository.save(interview);
+        auditService.record(AuditAction.INTERVIEW_CANCELLED, AuditService.APPLICATION, saved.getApplicationId(),
+                "Interview " + saved.getId() + " with " + saved.getInterviewer() + " at " + saved.getStartsAt()
+                        + " cancelled");
         return InterviewResponse.from(saved);
     }
 
@@ -61,16 +97,26 @@ public class InterviewService {
     }
 
     /** Interviews overlap when each starts before the other ends; back-to-back interviews are allowed. */
-    private void ensureInterviewerIsFree(String interviewer, Instant startsAt, Instant endsAt) {
+    private void ensureInterviewerIsFree(String interviewer, Instant startsAt, Instant endsAt, Long ignoredId) {
         Instant earliestOverlappingStart = startsAt.minusSeconds(MAX_DURATION_MINUTES * 60L);
         repository.findByInterviewerIgnoreCaseAndStatusAndStartsAtBetween(interviewer, InterviewStatus.SCHEDULED,
                         earliestOverlappingStart, endsAt).stream()
+                .filter(other -> !Objects.equals(other.getId(), ignoredId))
                 .filter(other -> other.getStartsAt().isBefore(endsAt) && other.getEndsAt().isAfter(startsAt))
                 .findFirst()
                 .ifPresent(other -> {
                     throw new ConflictException(interviewer + " already has interview " + other.getId() + " from "
                             + other.getStartsAt() + " to " + other.getEndsAt());
                 });
+    }
+
+    private Interview getScheduledOrThrow(Long id, String action) {
+        Interview interview = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Interview", id));
+        if (interview.getStatus() != InterviewStatus.SCHEDULED) {
+            throw new ConflictException("Interview " + id + " is " + interview.getStatus() + " and cannot be " + action);
+        }
+        return interview;
     }
 
     private Application getApplicationOrThrow(Long id) {

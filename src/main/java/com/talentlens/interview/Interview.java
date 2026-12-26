@@ -58,6 +58,16 @@ public class Interview {
         this.createdAt = Instant.now();
     }
 
+    /** Moves the interview to a new start time and duration; the interviewer and mode stay the same. */
+    public void reschedule(Instant startsAt, int durationMinutes) {
+        this.startsAt = startsAt;
+        this.durationMinutes = durationMinutes;
+    }
+
+    public void cancel() {
+        this.status = InterviewStatus.CANCELLED;
+    }
+
     public Long getId() { return id; }
     public Long getApplicationId() { return applicationId; }
     public Instant getStartsAt() { return startsAt; }
