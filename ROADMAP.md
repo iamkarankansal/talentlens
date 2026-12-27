@@ -103,7 +103,7 @@ Target: v1.2 by 11 January 2027. Recruiter analytics, interviews, notifications 
 - [x] Interviewer conflicts: an interview overlapping another for the same interviewer is refused with `409`
 - [x] Reschedule and cancel interviews; cancelled interviews stay listed with their status
 - [x] Interview feedback: a 1-5 rating, a hire recommendation and comments recorded per interview
-- [ ] Upcoming interviews across all applications, filtered by interviewer and date range
+- [x] Upcoming interviews across all applications, filtered by interviewer and date range
 
 ### Notifications
 - [ ] Notification hook: a pluggable `NotificationSender` called after an application changes stage, with a logging sender by default

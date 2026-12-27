@@ -26,7 +26,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Application status changes that follow the pipeline, and paginated application lists per job (filterable by status) and per candidate
 - Application status history: every stage an application enters is recorded with its time
 - Recruiter notes on applications, listed oldest first
-- Interview scheduling: interviews for an open application with a start time, duration, interviewer and mode (`VIDEO`, `PHONE`, `ONSITE`), listed earliest first; an interview that overlaps another for the same interviewer is refused; interviews can be rescheduled or cancelled, and cancelled ones stay listed; once an interview has started the interviewer can record a 1-5 rating, a hire recommendation and comments
+- Interview scheduling: interviews for an open application with a start time, duration, interviewer and mode (`VIDEO`, `PHONE`, `ONSITE`), listed earliest first; an interview that overlaps another for the same interviewer is refused; interviews can be rescheduled or cancelled, and cancelled ones stay listed; once an interview has started the interviewer can record a 1-5 rating, a hire recommendation and comments; upcoming interviews across all applications can be listed by interviewer and date range
 - Pipeline summary: how many of a job's applications sit in each stage
 - Stage durations: the average time a job's applications spent in each stage, from their status history
 - Application trend: how many applications a job received on each of the last 30 days (or any window up to a year)
@@ -213,6 +213,7 @@ Steps 3, 4 (embedding), 5, 6 and 7 (email) call OpenAI; everything else works wi
 | `GET` | `/api/v1/applications/{id}/history` | List the application's stage changes, oldest first |
 | `POST` `GET` | `/api/v1/applications/{id}/notes` | Add a recruiter note (`body`, optional `author`) or list the notes, oldest first |
 | `POST` `GET` | `/api/v1/applications/{id}/interviews` | Schedule an interview (`startsAt`, `durationMinutes`, `interviewer`, `mode`) or list the application's interviews, earliest first |
+| `GET` | `/api/v1/interviews` | Scheduled interviews across all applications, earliest first, filtered by `interviewer`, `from` and `to` (default: the next 30 days) |
 | `POST` | `/api/v1/interviews/{id}/reschedule` | Move a scheduled interview to a new `startsAt`, optionally with a new `durationMinutes` |
 | `POST` | `/api/v1/interviews/{id}/cancel` | Cancel a scheduled interview; it stays listed as `CANCELLED` |
 | `PUT` | `/api/v1/interviews/{id}/feedback` | Record or replace feedback on an interview that has started (`rating` 1-5, `recommendation`, `comments`) |
@@ -340,11 +341,14 @@ Interviews are scheduled per application. `POST /api/v1/applications/{id}/interv
 
 `PUT /api/v1/interviews/{id}/feedback` records the interviewer's verdict: `rating` (1 to 5), `recommendation` (`STRONG_YES`, `YES`, `NO` or `STRONG_NO`) and optional `comments` (up to 2000 characters, trimmed; blank comments are stored as `null`). Sending it again replaces the earlier feedback. Feedback can only be given once the interview has started and not on a cancelled interview (`409` otherwise), and it is allowed after the application has closed. Every interview in a response carries a `feedback` object with `rating`, `recommendation`, `comments` and `recordedAt`, or `null` before any feedback is recorded. Recorded feedback is written to the audit log.
 
+`GET /api/v1/interviews` lists the `SCHEDULED` interviews across every application that start at or after `from` and before `to`, earliest first. Both are ISO-8601 instants: `from` defaults to now and `to` to 30 days after `from`. `to` must be after `from` and the range at most 90 days (`400` otherwise, as is an unparsable instant). `interviewer` narrows the list to one interviewer, compared ignoring case and surrounding spaces. Cancelled interviews are left out.
+
 ```bash
 curl -X POST localhost:8080/api/v1/applications/1/interviews \
   -H 'Content-Type: application/json' \
   -d '{"startsAt":"2027-01-08T10:30:00Z","durationMinutes":45,"interviewer":"Priya Nair","mode":"VIDEO"}'
 curl localhost:8080/api/v1/applications/1/interviews
+curl 'localhost:8080/api/v1/interviews?interviewer=Priya%20Nair&from=2027-01-04T00:00:00Z&to=2027-01-11T00:00:00Z'
 curl -X POST localhost:8080/api/v1/interviews/1/reschedule \
   -H 'Content-Type: application/json' \
   -d '{"startsAt":"2027-01-09T11:00:00Z"}'
