@@ -45,6 +45,19 @@ public class Interview {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(name = "feedback_rating")
+    private Integer feedbackRating;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "feedback_recommendation", length = 20)
+    private HireRecommendation feedbackRecommendation;
+
+    @Column(name = "feedback_comments", length = 2000)
+    private String feedbackComments;
+
+    @Column(name = "feedback_at")
+    private Instant feedbackAt;
+
     protected Interview() {
     }
 
@@ -68,6 +81,14 @@ public class Interview {
         this.status = InterviewStatus.CANCELLED;
     }
 
+    /** Records the interviewer's feedback, replacing any recorded before. */
+    public void recordFeedback(int rating, HireRecommendation recommendation, String comments) {
+        this.feedbackRating = rating;
+        this.feedbackRecommendation = recommendation;
+        this.feedbackComments = comments;
+        this.feedbackAt = Instant.now();
+    }
+
     public Long getId() { return id; }
     public Long getApplicationId() { return applicationId; }
     public Instant getStartsAt() { return startsAt; }
@@ -77,4 +98,8 @@ public class Interview {
     public InterviewMode getMode() { return mode; }
     public InterviewStatus getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
+    public Integer getFeedbackRating() { return feedbackRating; }
+    public HireRecommendation getFeedbackRecommendation() { return feedbackRecommendation; }
+    public String getFeedbackComments() { return feedbackComments; }
+    public Instant getFeedbackAt() { return feedbackAt; }
 }

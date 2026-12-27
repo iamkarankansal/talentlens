@@ -87,6 +87,29 @@ public class InterviewService {
         return InterviewResponse.from(saved);
     }
 
+    /**
+     * Records feedback on an interview that has started and was not cancelled, replacing any earlier feedback.
+     * Blank comments are stored as {@code null}.
+     */
+    public InterviewResponse recordFeedback(Long id, InterviewFeedbackRequest request) {
+        Interview interview = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Interview", id));
+        if (interview.getStatus() == InterviewStatus.CANCELLED) {
+            throw new ConflictException("Interview " + id + " is CANCELLED and cannot get feedback");
+        }
+        if (interview.getStartsAt().isAfter(Instant.now())) {
+            throw new ConflictException("Interview " + id + " has not started yet and cannot get feedback");
+        }
+        String comments = request.comments() == null || request.comments().isBlank()
+                ? null : request.comments().strip();
+        interview.recordFeedback(request.rating(), request.recommendation(), comments);
+        Interview saved = repository.save(interview);
+        auditService.record(AuditAction.INTERVIEW_FEEDBACK_RECORDED, AuditService.APPLICATION,
+                saved.getApplicationId(), "Interview " + saved.getId() + " rated " + saved.getFeedbackRating()
+                        + " by " + saved.getInterviewer() + ": " + saved.getFeedbackRecommendation());
+        return InterviewResponse.from(saved);
+    }
+
     /** Lists the application's interviews, earliest first. */
     @Transactional(readOnly = true)
     public List<InterviewResponse> listForApplication(Long applicationId) {
