@@ -8,6 +8,7 @@ import com.talentlens.application.Application;
 import com.talentlens.application.ApplicationRepository;
 import com.talentlens.audit.AuditAction;
 import com.talentlens.audit.AuditService;
+import com.talentlens.common.BadRequestException;
 import com.talentlens.common.ConflictException;
 import com.talentlens.common.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
@@ -16,6 +17,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class InterviewService {
+
+    /** How far ahead the upcoming list looks when no end is given. */
+    static final int DEFAULT_UPCOMING_DAYS = 30;
+
+    /** The widest date range the upcoming list accepts. */
+    static final int MAX_UPCOMING_DAYS = 90;
 
     /** The longest interview allowed, which bounds how far back an overlapping interview can start. */
     static final int MAX_DURATION_MINUTES = 480;
@@ -117,6 +124,29 @@ public class InterviewService {
         return repository.findByApplicationIdOrderByStartsAtAscIdAsc(applicationId).stream()
                 .map(InterviewResponse::from)
                 .toList();
+    }
+
+    /**
+     * Lists scheduled interviews across all applications that start at or after {@code from} (default now) and
+     * before {@code to} (default {@value #DEFAULT_UPCOMING_DAYS} days after {@code from}), earliest first,
+     * optionally for one interviewer, compared ignoring case and surrounding spaces.
+     */
+    @Transactional(readOnly = true)
+    public List<InterviewResponse> upcoming(String interviewer, Instant from, Instant to) {
+        Instant start = from != null ? from : Instant.now();
+        Instant end = to != null ? to : start.plusSeconds(DEFAULT_UPCOMING_DAYS * 86_400L);
+        if (!end.isAfter(start)) {
+            throw new BadRequestException("to must be after from");
+        }
+        if (end.isAfter(start.plusSeconds(MAX_UPCOMING_DAYS * 86_400L))) {
+            throw new BadRequestException("The date range can be at most " + MAX_UPCOMING_DAYS + " days");
+        }
+        List<Interview> interviews = interviewer == null || interviewer.isBlank()
+                ? repository.findByStatusAndStartsAtGreaterThanEqualAndStartsAtLessThanOrderByStartsAtAscIdAsc(
+                        InterviewStatus.SCHEDULED, start, end)
+                : repository.findByInterviewerIgnoreCaseAndStatusAndStartsAtGreaterThanEqualAndStartsAtLessThanOrderByStartsAtAscIdAsc(
+                        interviewer.strip(), InterviewStatus.SCHEDULED, start, end);
+        return interviews.stream().map(InterviewResponse::from).toList();
     }
 
     /** Interviews overlap when each starts before the other ends; back-to-back interviews are allowed. */

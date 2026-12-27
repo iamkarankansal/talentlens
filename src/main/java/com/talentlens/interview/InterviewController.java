@@ -1,6 +1,7 @@
 package com.talentlens.interview;
 
 import java.net.URI;
+import java.time.Instant;
 import java.util.List;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -33,6 +35,13 @@ public class InterviewController {
     @GetMapping("/api/v1/applications/{id}/interviews")
     public List<InterviewResponse> list(@PathVariable Long id) {
         return service.listForApplication(id);
+    }
+
+    @GetMapping("/api/v1/interviews")
+    public List<InterviewResponse> upcoming(@RequestParam(required = false) String interviewer,
+            @RequestParam(required = false) Instant from,
+            @RequestParam(required = false) Instant to) {
+        return service.upcoming(interviewer, from, to);
     }
 
     @PostMapping("/api/v1/interviews/{id}/reschedule")
