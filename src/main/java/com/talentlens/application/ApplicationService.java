@@ -25,6 +25,8 @@ import com.talentlens.common.ResourceNotFoundException;
 import com.talentlens.job.Job;
 import com.talentlens.job.JobService;
 import com.talentlens.job.JobStatus;
+import com.talentlens.notification.StageChangeEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -50,16 +52,18 @@ public class ApplicationService {
     private final CandidateService candidateService;
     private final JobService jobService;
     private final AuditService auditService;
+    private final ApplicationEventPublisher events;
 
     public ApplicationService(ApplicationRepository repository, ApplicationStatusChangeRepository statusChanges,
                               ApplicationNoteRepository notes, CandidateService candidateService,
-                              JobService jobService, AuditService auditService) {
+                              JobService jobService, AuditService auditService, ApplicationEventPublisher events) {
         this.repository = repository;
         this.statusChanges = statusChanges;
         this.notes = notes;
         this.candidateService = candidateService;
         this.jobService = jobService;
         this.auditService = auditService;
+        this.events = events;
     }
 
     public ApplicationResponse create(ApplicationRequest request) {
@@ -91,10 +95,14 @@ public class ApplicationService {
             throw new ConflictException("Cannot move application " + id + " from " + current + " to " + next);
         }
         application.setStatus(next);
-        statusChanges.save(new ApplicationStatusChange(id, current, next));
+        ApplicationStatusChange change = statusChanges.save(new ApplicationStatusChange(id, current, next));
         auditService.record(AuditAction.APPLICATION_STATUS_CHANGED, AuditService.APPLICATION, id,
                 current + " -> " + next);
         repository.flush();
+        Candidate candidate = application.getCandidate();
+        Job job = application.getJob();
+        events.publishEvent(new StageChangeEvent(id, candidate.getId(), candidate.getFullName(), candidate.getEmail(),
+                job.getId(), job.getTitle(), current, next, change.getChangedAt()));
         return ApplicationResponse.from(application);
     }
 
