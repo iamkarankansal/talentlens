@@ -25,6 +25,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Applications: a candidate applies to an open job once, and the application starts in the `APPLIED` stage of the hiring pipeline
 - Application status changes that follow the pipeline, and paginated application lists per job (filterable by status) and per candidate
 - Application status history: every stage an application enters is recorded with its time
+- Stage-change notifications: once a stage change is committed, every `NotificationSender` bean is handed the application, candidate, job and the old and new stage; the default sender only logs it, a failing sender is logged and never undoes the change, and refused changes notify nobody
 - Recruiter notes on applications, listed oldest first
 - Interview scheduling: interviews for an open application with a start time, duration, interviewer and mode (`VIDEO`, `PHONE`, `ONSITE`), listed earliest first; an interview that overlaps another for the same interviewer is refused; interviews can be rescheduled or cancelled, and cancelled ones stay listed; once an interview has started the interviewer can record a 1-5 rating, a hire recommendation and comments; upcoming interviews across all applications can be listed by interviewer and date range
 - Pipeline summary: how many of a job's applications sit in each stage
@@ -138,6 +139,7 @@ TalentLens is a single Spring Boot application with one package per feature. Eac
 - **Matching.** The embedding model turns a job or a candidate profile into a vector stored in pgvector. Ranking, CSV export and the assistant's retrieval compare stored vectors by cosine similarity and never call the model.
 - **Agents.** The shortlist and email agents give the chat model tools (`@Tool` methods over the services) to look up rankings, profiles and applications. Their answers are checked against the database: unknown candidates are dropped and email recipients always come from the candidate record.
 - **Security.** Passwords are BCrypt hashes, logins return HS256 JWTs, and role changes are checked against the database on every request.
+- **Notifications.** A stage change publishes a `StageChangeEvent`; after the transaction commits, `StageChangeNotifier` passes it to every `NotificationSender` bean. Adding a channel means adding a sender bean.
 - **Caching.** Job lookups, rankings, match explanations and each job's extracted required skills are cached and evicted whenever the data behind them changes.
 
 ## End-to-end walkthrough
@@ -530,6 +532,7 @@ src/main/java/com/talentlens
 ├── user/        User accounts with hashed passwords and roles
 ├── auth/        JWT login and access tokens
 ├── audit/       Audit log of recruiter actions
+├── notification/ Stage-change notifications and the pluggable senders that deliver them
 ├── dashboard/   Recruiter overview across jobs, candidates and applications
 ├── demo/        Optional sample data loaded at startup
 ├── config/      Application configuration (OpenAPI, password hashing, JWT settings, caching, model retries and timeouts)
