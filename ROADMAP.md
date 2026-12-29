@@ -107,7 +107,7 @@ Target: v1.2 by 11 January 2027. Recruiter analytics, interviews, notifications 
 
 ### Notifications
 - [x] Notification hook: a pluggable `NotificationSender` called after an application changes stage, with a logging sender by default
-- [ ] Stage-change message templates kept in configuration, with placeholders for candidate, job and stage
+- [x] Stage-change message templates kept in configuration, with placeholders for candidate, job and stage
 - [ ] Optional webhook sender: stage-change events POSTed as JSON to `NOTIFICATION_WEBHOOK_URL`, off by default
 
 ### AI

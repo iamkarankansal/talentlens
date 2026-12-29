@@ -26,6 +26,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Application status changes that follow the pipeline, and paginated application lists per job (filterable by status) and per candidate
 - Application status history: every stage an application enters is recorded with its time
 - Stage-change notifications: once a stage change is committed, every `NotificationSender` bean is handed the application, candidate, job and the old and new stage; the default sender only logs it, a failing sender is logged and never undoes the change, and refused changes notify nobody
+- Stage-change message templates: the subject and body of stage-change messages come from configuration (`NOTIFICATION_SUBJECT_TEMPLATE`, `NOTIFICATION_BODY_TEMPLATE`, and per-stage bodies under `talentlens.notifications.templates.stages[STAGE]`) with `{candidateName}`, `{candidateEmail}`, `{jobTitle}`, `{jobId}`, `{applicationId}`, `{fromStage}` and `{toStage}` placeholders; blank values fall back to a built-in default
 - Recruiter notes on applications, listed oldest first
 - Interview scheduling: interviews for an open application with a start time, duration, interviewer and mode (`VIDEO`, `PHONE`, `ONSITE`), listed earliest first; an interview that overlaps another for the same interviewer is refused; interviews can be rescheduled or cancelled, and cancelled ones stay listed; once an interview has started the interviewer can record a 1-5 rating, a hire recommendation and comments; upcoming interviews across all applications can be listed by interviewer and date range
 - Pipeline summary: how many of a job's applications sit in each stage
@@ -139,7 +140,7 @@ TalentLens is a single Spring Boot application with one package per feature. Eac
 - **Matching.** The embedding model turns a job or a candidate profile into a vector stored in pgvector. Ranking, CSV export and the assistant's retrieval compare stored vectors by cosine similarity and never call the model.
 - **Agents.** The shortlist and email agents give the chat model tools (`@Tool` methods over the services) to look up rankings, profiles and applications. Their answers are checked against the database: unknown candidates are dropped and email recipients always come from the candidate record.
 - **Security.** Passwords are BCrypt hashes, logins return HS256 JWTs, and role changes are checked against the database on every request.
-- **Notifications.** A stage change publishes a `StageChangeEvent`; after the transaction commits, `StageChangeNotifier` passes it to every `NotificationSender` bean. Adding a channel means adding a sender bean.
+- **Notifications.** A stage change publishes a `StageChangeEvent`; after the transaction commits, `StageChangeNotifier` passes it to every `NotificationSender` bean. Adding a channel means adding a sender bean. `StageChangeMessageRenderer` turns an event into a subject and body from the configured templates, for senders that need words rather than fields.
 - **Caching.** Job lookups, rankings, match explanations and each job's extracted required skills are cached and evicted whenever the data behind them changes.
 
 ## End-to-end walkthrough
@@ -574,3 +575,5 @@ src/main/java/com/talentlens
 | `ACTUATOR_ENDPOINTS` | `health,info,metrics,prometheus` | Actuator endpoints served over HTTP |
 | `LOG_FORMAT` | `text` | Console log format: `text`, `json` (Elastic Common Schema) or `logstash` |
 | `SEED_DEMO_DATA` | `false` | Load sample jobs and candidates at startup into a database that has none |
+| `NOTIFICATION_SUBJECT_TEMPLATE` | `Your application for {jobTitle}` | Subject of stage-change messages |
+| `NOTIFICATION_BODY_TEMPLATE` | `Hi {candidateName}, your application for {jobTitle} has moved from {fromStage} to {toStage}.` | Body of stage-change messages, unless a per-stage template under `talentlens.notifications.templates.stages[STAGE]` applies |
