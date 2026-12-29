@@ -44,6 +44,12 @@ spring:
           model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
 
 talentlens:
+  notifications:
+    templates:
+      # Stage-change message wording. Empty uses the built-in default. Placeholders: {candidateName},
+      # {candidateEmail}, {jobTitle}, {jobId}, {applicationId}, {fromStage}, {toStage}.
+      subject: ${NOTIFICATION_SUBJECT_TEMPLATE:}
+      body: ${NOTIFICATION_BODY_TEMPLATE:}
   demo:
     # Load sample jobs and candidates at startup, only into a database with no jobs or candidates yet.
     seed: ${SEED_DEMO_DATA:false}
