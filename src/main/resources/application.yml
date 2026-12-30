@@ -50,6 +50,10 @@ talentlens:
       # {candidateEmail}, {jobTitle}, {jobId}, {applicationId}, {fromStage}, {toStage}.
       subject: ${NOTIFICATION_SUBJECT_TEMPLATE:}
       body: ${NOTIFICATION_BODY_TEMPLATE:}
+    webhook:
+      # Stage changes are POSTed as JSON to this URL. Empty (the default) turns the webhook sender off.
+      url: ${NOTIFICATION_WEBHOOK_URL:}
+      timeout: ${NOTIFICATION_WEBHOOK_TIMEOUT:5s}
   demo:
     # Load sample jobs and candidates at startup, only into a database with no jobs or candidates yet.
     seed: ${SEED_DEMO_DATA:false}
