@@ -66,6 +66,15 @@ talentlens:
       max-backoff: ${AI_RETRY_MAX_BACKOFF:30s}
       connect-timeout: ${AI_CONNECT_TIMEOUT:10s}
       read-timeout: ${AI_READ_TIMEOUT:60s}
+    prompts:
+      # System prompts of the model-backed features. Empty uses the built-in wording. No curly braces.
+      resume-parsing: ${AI_PROMPT_RESUME_PARSING:}
+      skill-extraction: ${AI_PROMPT_SKILL_EXTRACTION:}
+      match-explanation: ${AI_PROMPT_MATCH_EXPLANATION:}
+      interview-questions: ${AI_PROMPT_INTERVIEW_QUESTIONS:}
+      candidate-chat: ${AI_PROMPT_CANDIDATE_CHAT:}
+      shortlist: ${AI_PROMPT_SHORTLIST:}
+      email-draft: ${AI_PROMPT_EMAIL_DRAFT:}
     rate-limit:
       # AI calls one client (by remote address) may make per window. 0 turns the limit off.
       requests: ${AI_RATE_LIMIT_REQUESTS:30}

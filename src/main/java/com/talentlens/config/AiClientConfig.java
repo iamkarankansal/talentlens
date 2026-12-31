@@ -3,6 +3,7 @@ package com.talentlens.config;
 import java.net.http.HttpClient;
 
 import com.talentlens.ai.AiClientProperties;
+import com.talentlens.ai.PromptTemplateProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.retry.TransientAiException;
@@ -24,7 +25,7 @@ import org.springframework.web.client.ResourceAccessException;
  * auto-configured {@code RestClient.Builder}, which picks up the timeouts through the customizer.
  */
 @Configuration
-@EnableConfigurationProperties(AiClientProperties.class)
+@EnableConfigurationProperties({AiClientProperties.class, PromptTemplateProperties.class})
 public class AiClientConfig {
 
     private static final Logger log = LoggerFactory.getLogger(AiClientConfig.class);
