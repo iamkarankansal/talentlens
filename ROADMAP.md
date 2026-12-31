@@ -111,7 +111,7 @@ Target: v1.2 by 11 January 2027. Recruiter analytics, interviews, notifications 
 - [x] Optional webhook sender: stage-change events POSTed as JSON to `NOTIFICATION_WEBHOOK_URL`, off by default
 
 ### AI
-- [ ] Prompt templates for the model-backed features kept in configuration, with today's wording as the defaults
+- [x] Prompt templates for the model-backed features kept in configuration, with today's wording as the defaults
 - [ ] Batch job embedding: one call embeds every open job that has no embedding yet
 - [ ] Minimum score filter (`minScore`) on candidate rankings and their CSV export
 - [ ] Job description review: the model lists unclear, missing or exclusionary parts of a job description

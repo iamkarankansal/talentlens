@@ -48,6 +48,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Interview question generator: the model writes questions tailored to a candidate and a job, each with the requirement or claim it probes and why it is worth asking
 - Shortlisting agent: the model calls tools to rank candidates for a job and read their profiles, then picks a shortlist with a reason for each; picks that are not real candidates are dropped
 - Email drafting agent: the model calls tools to read an application and the candidate's profile, then drafts a rejection or next-round email for the recruiter to review; nothing is sent
+- Prompt templates in configuration: the system prompt of every model-backed feature (resume parsing, skill extraction, match explanations, interview questions, assistant chat, shortlisting and email drafting) can be replaced through `AI_PROMPT_*` settings or `talentlens.ai.prompts.*`; blank values keep the built-in wording, and prompts with curly braces are refused at startup
 - Caching of job lookups, candidate rankings, match explanations and per-job required skills, in Redis or in memory, cleared when a job, candidate or embedding changes
 - User accounts: registration with case-insensitive unique emails and BCrypt-hashed passwords
 - JWT login: email and password exchanged for a signed, expiring access token, and the current user read back from it
@@ -576,6 +577,13 @@ src/main/java/com/talentlens
 | `ACTUATOR_ENDPOINTS` | `health,info,metrics,prometheus` | Actuator endpoints served over HTTP |
 | `LOG_FORMAT` | `text` | Console log format: `text`, `json` (Elastic Common Schema) or `logstash` |
 | `SEED_DEMO_DATA` | `false` | Load sample jobs and candidates at startup into a database that has none |
+| `AI_PROMPT_RESUME_PARSING` | built-in | System prompt for resume parsing |
+| `AI_PROMPT_SKILL_EXTRACTION` | built-in | System prompt for extracting a job's required skills |
+| `AI_PROMPT_MATCH_EXPLANATION` | built-in | System prompt for match explanations |
+| `AI_PROMPT_INTERVIEW_QUESTIONS` | built-in | System prompt for the interview question generator |
+| `AI_PROMPT_CANDIDATE_CHAT` | built-in | System prompt for the recruiter assistant chat |
+| `AI_PROMPT_SHORTLIST` | built-in | System prompt for the shortlisting agent |
+| `AI_PROMPT_EMAIL_DRAFT` | built-in | System prompt for the email drafting agent |
 | `NOTIFICATION_SUBJECT_TEMPLATE` | `Your application for {jobTitle}` | Subject of stage-change messages |
 | `NOTIFICATION_BODY_TEMPLATE` | `Hi {candidateName}, your application for {jobTitle} has moved from {fromStage} to {toStage}.` | Body of stage-change messages, unless a per-stage template under `talentlens.notifications.templates.stages[STAGE]` applies |
 | `NOTIFICATION_WEBHOOK_URL` | none | POST stage changes as JSON to this URL; empty turns the webhook sender off |
