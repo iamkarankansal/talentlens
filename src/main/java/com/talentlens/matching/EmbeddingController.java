@@ -32,6 +32,14 @@ public class EmbeddingController {
     }
 
     /**
+     * Embeds every open job that has no embedding yet in as few model calls as possible.
+     */
+    @PostMapping("/api/v1/jobs/embeddings")
+    public BatchJobEmbeddingResponse embedMissingJobs() {
+        return service.embedMissingJobs();
+    }
+
+    /**
      * Embeds every candidate that has no embedding yet in as few model calls as possible.
      */
     @PostMapping("/api/v1/candidates/embeddings")

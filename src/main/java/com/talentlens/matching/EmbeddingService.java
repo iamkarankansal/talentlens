@@ -13,7 +13,9 @@ import com.talentlens.common.AiUnavailableException;
 import com.talentlens.common.ConflictException;
 import com.talentlens.config.CacheConfig;
 import com.talentlens.job.Job;
+import com.talentlens.job.JobRepository;
 import com.talentlens.job.JobService;
+import com.talentlens.job.JobStatus;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Sort;
@@ -30,7 +32,7 @@ public class EmbeddingService {
     /** Keeps the input well inside the embedding model's token limit. */
     static final int MAX_INPUT_LENGTH = 8000;
 
-    /** Texts sent to the embedding model in one request when embedding candidates in bulk. */
+    /** Texts sent to the embedding model in one request when embedding jobs or candidates in bulk. */
     static final int BATCH_SIZE = 100;
 
     private final EmbeddingModel embeddingModel;
@@ -38,16 +40,18 @@ public class EmbeddingService {
     private final JobService jobService;
     private final CandidateService candidateService;
     private final CandidateRepository candidateRepository;
+    private final JobRepository jobRepository;
     private final ModelCallMetrics metrics;
 
     public EmbeddingService(EmbeddingModel embeddingModel, EmbeddingStore store, JobService jobService,
                             CandidateService candidateService, CandidateRepository candidateRepository,
-                            ModelCallMetrics metrics) {
+                            JobRepository jobRepository, ModelCallMetrics metrics) {
         this.embeddingModel = embeddingModel;
         this.store = store;
         this.jobService = jobService;
         this.candidateService = candidateService;
         this.candidateRepository = candidateRepository;
+        this.jobRepository = jobRepository;
         this.metrics = metrics;
     }
 
@@ -90,16 +94,28 @@ public class EmbeddingService {
             ids.add(candidate.getId());
             texts.add(text);
         }
-        List<float[]> vectors = new ArrayList<>();
-        for (int start = 0; start < texts.size(); start += BATCH_SIZE) {
-            List<String> batch = texts.subList(start, Math.min(start + BATCH_SIZE, texts.size()));
-            vectors.addAll(embedBatch(batch));
-        }
-        Instant now = Instant.now();
-        for (int i = 0; i < ids.size(); i++) {
-            store.save(EmbeddingTarget.CANDIDATE, ids.get(i), vectors.get(i), now);
-        }
+        Instant now = embedAndStore(EmbeddingTarget.CANDIDATE, ids, texts);
         return new BatchEmbeddingResponse(ids.size(), skipped, List.copyOf(ids), now);
+    }
+
+    /**
+     * Embeds every open, not deleted job that has no stored embedding yet, in batches of {@link #BATCH_SIZE}.
+     * Draft, closed and deleted jobs are left alone. As with candidates, nothing is stored unless every batch
+     * succeeds.
+     */
+    @CacheEvict(cacheNames = {CacheConfig.CANDIDATE_RANKINGS, CacheConfig.MATCH_EXPLANATIONS}, allEntries = true)
+    public BatchJobEmbeddingResponse embedMissingJobs() {
+        Set<Long> embedded = store.ids(EmbeddingTarget.JOB);
+        List<Long> ids = new ArrayList<>();
+        List<String> texts = new ArrayList<>();
+        for (Job job : jobRepository.findByStatusAndDeletedAtIsNullOrderByIdAsc(JobStatus.OPEN)) {
+            if (!embedded.contains(job.getId())) {
+                ids.add(job.getId());
+                texts.add(jobText(job));
+            }
+        }
+        Instant now = embedAndStore(EmbeddingTarget.JOB, ids, texts);
+        return new BatchJobEmbeddingResponse(ids.size(), List.copyOf(ids), now);
     }
 
     public static String jobText(Job job) {
@@ -139,6 +155,19 @@ public class EmbeddingService {
         Instant now = Instant.now();
         store.save(target, id, vector, now);
         return new EmbeddingResponse(target, id, vector.length, now);
+    }
+
+    private Instant embedAndStore(EmbeddingTarget target, List<Long> ids, List<String> texts) {
+        List<float[]> vectors = new ArrayList<>();
+        for (int start = 0; start < texts.size(); start += BATCH_SIZE) {
+            List<String> batch = texts.subList(start, Math.min(start + BATCH_SIZE, texts.size()));
+            vectors.addAll(embedBatch(batch));
+        }
+        Instant now = Instant.now();
+        for (int i = 0; i < ids.size(); i++) {
+            store.save(target, ids.get(i), vectors.get(i), now);
+        }
+        return now;
     }
 
     private List<float[]> embedBatch(List<String> texts) {

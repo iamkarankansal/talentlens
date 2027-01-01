@@ -12,6 +12,9 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
     /** Finds a job that has not been soft-deleted. */
     Optional<Job> findByIdAndDeletedAtIsNull(Long id);
 
+    /** Jobs in the given status that have not been soft-deleted, oldest first. */
+    List<Job> findByStatusAndDeletedAtIsNullOrderByIdAsc(JobStatus status);
+
     /** Each row is a status and the number of jobs in it, leaving out soft-deleted jobs. */
     @Query("select j.status, count(j) from Job j where j.deletedAt is null group by j.status")
     List<Object[]> countActiveByStatus();
