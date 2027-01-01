@@ -39,7 +39,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Resume upload as PDF, with the text extracted and stored on the candidate
 - Resume parsing: the model extracts headline, experience, skills and education as JSON; resumes too short to parse are refused, overlong ones cut before the model call, and implausible experience dropped
 - Parsed headline, years of experience and skills are stored on the candidate and returned with it
-- Embeddings of jobs and candidate profiles, computed by the embedding model and stored in pgvector, one at a time or every candidate still missing one in a single batch call
+- Embeddings of jobs and candidate profiles, computed by the embedding model and stored in pgvector, one at a time or every candidate or open job still missing one in a single batch call
 - Semantic candidate ranking for a job, by cosine similarity of the stored embeddings
 - CSV export of a job's ranked candidates, ready to open in a spreadsheet
 - Match explanations: the model summarises why a candidate fits a job, listing strengths and missing requirements
@@ -105,7 +105,7 @@ The API is served at `http://localhost:8080`. The `.env` file is git-ignored; ne
 
 The application container runs as the unprivileged `talentlens` user. `JAVA_TOOL_OPTIONS` defaults to `-XX:MaxRAMPercentage=75.0 -XX:InitialRAMPercentage=50.0 -XX:+ExitOnOutOfMemoryError`, so the heap follows the container's memory limit and an out-of-memory error stops the process instead of leaving it half alive; set `JAVA_TOOL_OPTIONS` to override it. Compose marks the `app` service healthy once `/actuator/health/readiness` answers `200` (allowing 60 seconds for startup) and restarts it if it stops. `docker compose ps` shows the health status. CI builds the image on every push and checks that it does not run as root.
 
-To try the API without entering data first, add `SEED_DEMO_DATA=true` to `.env`. On startup, if the database holds no jobs and no candidates, the application inserts three sample jobs (two open, one draft) and four candidates whose skills and experience are already filled in, so listing, filtering by skill or experience and applying work straight away; AI features such as ranking still call the model (run `POST /api/v1/candidates/embeddings` once before ranking). A database that already has data is never touched, so leaving the flag on is safe.
+To try the API without entering data first, add `SEED_DEMO_DATA=true` to `.env`. On startup, if the database holds no jobs and no candidates, the application inserts three sample jobs (two open, one draft) and four candidates whose skills and experience are already filled in, so listing, filtering by skill or experience and applying work straight away; AI features such as ranking still call the model (run `POST /api/v1/jobs/embeddings` and `POST /api/v1/candidates/embeddings` once before ranking). A database that already has data is never touched, so leaving the flag on is safe.
 
 To run only the tests (no key, no database needed):
 
@@ -231,6 +231,7 @@ Steps 3, 4 (embedding), 5, 6 and 7 (email) call OpenAI; everything else works wi
 | `GET` | `/api/v1/candidates/{candidateId}/applications` | List a candidate's applications (paginated) |
 | `POST` | `/api/v1/jobs/{jobId}/embedding` | Compute and store the job's embedding |
 | `POST` | `/api/v1/candidates/{candidateId}/embedding` | Compute and store the candidate's embedding |
+| `POST` | `/api/v1/jobs/embeddings` | Embed every open job that has no embedding yet |
 | `POST` | `/api/v1/candidates/embeddings` | Embed every candidate that has no embedding yet |
 | `GET` | `/api/v1/jobs/{jobId}/matches` | Rank candidates for the job by semantic similarity (`limit`, default 10) |
 | `GET` | `/api/v1/jobs/{jobId}/matches/export` | Download the ranking as a CSV file (`limit`, default 50) |
@@ -417,6 +418,12 @@ curl -X POST localhost:8080/api/v1/candidates/1/embedding
 
 ```bash
 curl -X POST localhost:8080/api/v1/candidates/embeddings
+```
+
+`POST /api/v1/jobs/embeddings` does the same for jobs: every open job that is not deleted and has no embedding yet is embedded, up to 100 per model call. The response gives the number `embedded`, the `jobIds` that were embedded and `embeddedAt`. Draft, closed and deleted jobs are left out, and a model failure returns `503` and stores nothing.
+
+```bash
+curl -X POST localhost:8080/api/v1/jobs/embeddings
 ```
 
 Once a job and some candidates have embeddings, `GET /api/v1/jobs/{jobId}/matches` ranks the candidates by the cosine similarity of their embedding to the job's, best first. Each match has its `rank`, `candidateId`, `fullName`, `headline` and a `score` from -1 to 1 (rounded to four decimals); `candidatesConsidered` counts every candidate that could be compared. `limit` (1-50, default 10) caps the number of matches. Candidates without an embedding, or whose vector has a different size from the job's (for example after changing `OPENAI_EMBEDDING_MODEL`), are left out until they are embedded again. A job without an embedding returns `409`. Ranking reads stored vectors only and never calls the model.
