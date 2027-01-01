@@ -2,6 +2,7 @@ package com.talentlens.matching;
 
 import java.nio.charset.StandardCharsets;
 
+import com.talentlens.common.BadRequestException;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -26,12 +27,14 @@ public class MatchingController {
     }
 
     /**
-     * Ranks candidates by the cosine similarity of their embedding to the job's embedding, best first.
+     * Ranks candidates by the cosine similarity of their embedding to the job's embedding, best first,
+     * optionally keeping only those scoring at least {@code minScore}.
      */
     @GetMapping("/api/v1/jobs/{jobId}/matches")
     public CandidateRankingResponse rankCandidates(@PathVariable Long jobId,
-            @RequestParam(defaultValue = "10") int limit) {
-        return service.rankCandidates(jobId, limit);
+            @RequestParam(defaultValue = "10") int limit, @RequestParam(required = false) Double minScore) {
+        checkMinScore(minScore);
+        return service.rankCandidates(jobId, limit).withMinScore(minScore);
     }
 
     /**
@@ -39,8 +42,10 @@ public class MatchingController {
      */
     @GetMapping("/api/v1/jobs/{jobId}/matches/export")
     public ResponseEntity<String> exportRanking(@PathVariable Long jobId,
-            @RequestParam(defaultValue = "" + MatchingService.MAX_LIMIT) int limit) {
-        CandidateRankingResponse ranking = service.rankCandidates(jobId, limit);
+            @RequestParam(defaultValue = "" + MatchingService.MAX_LIMIT) int limit,
+            @RequestParam(required = false) Double minScore) {
+        checkMinScore(minScore);
+        CandidateRankingResponse ranking = service.rankCandidates(jobId, limit).withMinScore(minScore);
         ContentDisposition disposition = ContentDisposition.attachment()
                 .filename("job-" + jobId + "-ranked-candidates.csv")
                 .build();
@@ -64,5 +69,11 @@ public class MatchingController {
     @GetMapping("/api/v1/jobs/{jobId}/matches/{candidateId}/skill-gap")
     public SkillGapResponse skillGap(@PathVariable Long jobId, @PathVariable Long candidateId) {
         return skillGapService.report(jobId, candidateId);
+    }
+
+    private static void checkMinScore(Double minScore) {
+        if (minScore != null && (minScore.isNaN() || minScore < -1 || minScore > 1)) {
+            throw new BadRequestException("minScore must be between -1 and 1");
+        }
     }
 }

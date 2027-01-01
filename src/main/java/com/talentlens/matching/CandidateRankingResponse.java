@@ -9,4 +9,16 @@ import java.util.List;
  */
 public record CandidateRankingResponse(Long jobId, int candidatesConsidered, List<CandidateMatchResponse> matches)
         implements Serializable {
+
+    /**
+     * The same ranking keeping only matches scoring at least {@code minScore}, or this ranking unchanged when
+     * {@code minScore} is null. Matches are sorted best first, so the kept ones keep their ranks.
+     */
+    public CandidateRankingResponse withMinScore(Double minScore) {
+        if (minScore == null) {
+            return this;
+        }
+        List<CandidateMatchResponse> kept = matches.stream().filter(match -> match.score() >= minScore).toList();
+        return new CandidateRankingResponse(jobId, candidatesConsidered, kept);
+    }
 }
