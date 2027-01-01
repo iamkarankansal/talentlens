@@ -40,7 +40,7 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Resume parsing: the model extracts headline, experience, skills and education as JSON; resumes too short to parse are refused, overlong ones cut before the model call, and implausible experience dropped
 - Parsed headline, years of experience and skills are stored on the candidate and returned with it
 - Embeddings of jobs and candidate profiles, computed by the embedding model and stored in pgvector, one at a time or every candidate or open job still missing one in a single batch call
-- Semantic candidate ranking for a job, by cosine similarity of the stored embeddings
+- Semantic candidate ranking for a job, by cosine similarity of the stored embeddings, optionally cut off at a minimum score
 - CSV export of a job's ranked candidates, ready to open in a spreadsheet
 - Match explanations: the model summarises why a candidate fits a job, listing strengths and missing requirements
 - Skill-gap reports: the job's required skills, extracted by the model, compared with the candidate's parsed skills and experience
@@ -233,8 +233,8 @@ Steps 3, 4 (embedding), 5, 6 and 7 (email) call OpenAI; everything else works wi
 | `POST` | `/api/v1/candidates/{candidateId}/embedding` | Compute and store the candidate's embedding |
 | `POST` | `/api/v1/jobs/embeddings` | Embed every open job that has no embedding yet |
 | `POST` | `/api/v1/candidates/embeddings` | Embed every candidate that has no embedding yet |
-| `GET` | `/api/v1/jobs/{jobId}/matches` | Rank candidates for the job by semantic similarity (`limit`, default 10) |
-| `GET` | `/api/v1/jobs/{jobId}/matches/export` | Download the ranking as a CSV file (`limit`, default 50) |
+| `GET` | `/api/v1/jobs/{jobId}/matches` | Rank candidates for the job by semantic similarity (`limit`, default 10; `minScore`) |
+| `GET` | `/api/v1/jobs/{jobId}/matches/export` | Download the ranking as a CSV file (`limit`, default 50; `minScore`) |
 | `GET` | `/api/v1/jobs/{jobId}/matches/{candidateId}/explanation` | Explain why the candidate fits the job and what is missing |
 | `GET` | `/api/v1/jobs/{jobId}/matches/{candidateId}/skill-gap` | Compare the job's required skills with the candidate's skills |
 | `POST` | `/api/v1/assistant/chat` | Ask the recruiter assistant a question about the candidate pool (`question`, `topK`) |
@@ -426,13 +426,13 @@ curl -X POST localhost:8080/api/v1/candidates/embeddings
 curl -X POST localhost:8080/api/v1/jobs/embeddings
 ```
 
-Once a job and some candidates have embeddings, `GET /api/v1/jobs/{jobId}/matches` ranks the candidates by the cosine similarity of their embedding to the job's, best first. Each match has its `rank`, `candidateId`, `fullName`, `headline` and a `score` from -1 to 1 (rounded to four decimals); `candidatesConsidered` counts every candidate that could be compared. `limit` (1-50, default 10) caps the number of matches. Candidates without an embedding, or whose vector has a different size from the job's (for example after changing `OPENAI_EMBEDDING_MODEL`), are left out until they are embedded again. A job without an embedding returns `409`. Ranking reads stored vectors only and never calls the model.
+Once a job and some candidates have embeddings, `GET /api/v1/jobs/{jobId}/matches` ranks the candidates by the cosine similarity of their embedding to the job's, best first. Each match has its `rank`, `candidateId`, `fullName`, `headline` and a `score` from -1 to 1 (rounded to four decimals); `candidatesConsidered` counts every candidate that could be compared. `limit` (1-50, default 10) caps the number of matches. `minScore` (-1 to 1, optional) keeps only matches whose rounded score is at least that value, so a ranking can stop at the first weak match; the kept matches keep their ranks and `candidatesConsidered` is unchanged. Candidates without an embedding, or whose vector has a different size from the job's (for example after changing `OPENAI_EMBEDDING_MODEL`), are left out until they are embedded again. A job without an embedding returns `409`. Ranking reads stored vectors only and never calls the model.
 
 ```bash
 curl 'localhost:8080/api/v1/jobs/1/matches?limit=5'
 ```
 
-`GET /api/v1/jobs/{jobId}/matches/export` returns the same ranking as a `text/csv` download named `job-{jobId}-ranked-candidates.csv`, with the columns `rank`, `candidateId`, `fullName`, `headline` and `score`. `limit` works as above but defaults to the maximum of 50, and the errors are the same as for the JSON ranking. Values containing commas, quotes or line breaks are quoted, and text starting with `=`, `+`, `-` or `@` is prefixed with an apostrophe so spreadsheets do not run it as a formula.
+`GET /api/v1/jobs/{jobId}/matches/export` returns the same ranking as a `text/csv` download named `job-{jobId}-ranked-candidates.csv`, with the columns `rank`, `candidateId`, `fullName`, `headline` and `score`. `limit` and `minScore` work as above, `limit` defaulting to the maximum of 50, and the errors are the same as for the JSON ranking. Values containing commas, quotes or line breaks are quoted, and text starting with `=`, `+`, `-` or `@` is prefixed with an apostrophe so spreadsheets do not run it as a formula.
 
 ```bash
 curl -OJ localhost:8080/api/v1/jobs/1/matches/export
