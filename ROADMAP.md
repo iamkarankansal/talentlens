@@ -114,7 +114,7 @@ Target: v1.2 by 11 January 2027. Recruiter analytics, interviews, notifications 
 - [x] Prompt templates for the model-backed features kept in configuration, with today's wording as the defaults
 - [x] Batch job embedding: one call embeds every open job that has no embedding yet
 - [x] Minimum score filter (`minScore`) on candidate rankings and their CSV export
-- [ ] Job description review: the model lists unclear, missing or exclusionary parts of a job description
+- [x] Job description review: the model lists unclear, missing or exclusionary parts of a job description
 
 ### Security and API
 - [ ] User list for admins at `GET /api/v1/users`, paged and filterable by role

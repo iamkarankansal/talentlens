@@ -43,12 +43,13 @@ Built with Java 21, Spring Boot 3, Spring AI, PostgreSQL (pgvector) and Docker.
 - Semantic candidate ranking for a job, by cosine similarity of the stored embeddings, optionally cut off at a minimum score
 - CSV export of a job's ranked candidates, ready to open in a spreadsheet
 - Match explanations: the model summarises why a candidate fits a job, listing strengths and missing requirements
+- Job description review: the model points out unclear wording, missing information and exclusionary language in a job description before it is published
 - Skill-gap reports: the job's required skills, extracted by the model, compared with the candidate's parsed skills and experience
 - Recruiter assistant chat: questions about the candidate pool answered by the chat model from the most relevant candidate profiles, retrieved by embedding similarity, with those candidates listed as sources, and still listed with a notice when the chat model is down
 - Interview question generator: the model writes questions tailored to a candidate and a job, each with the requirement or claim it probes and why it is worth asking
 - Shortlisting agent: the model calls tools to rank candidates for a job and read their profiles, then picks a shortlist with a reason for each; picks that are not real candidates are dropped
 - Email drafting agent: the model calls tools to read an application and the candidate's profile, then drafts a rejection or next-round email for the recruiter to review; nothing is sent
-- Prompt templates in configuration: the system prompt of every model-backed feature (resume parsing, skill extraction, match explanations, interview questions, assistant chat, shortlisting and email drafting) can be replaced through `AI_PROMPT_*` settings or `talentlens.ai.prompts.*`; blank values keep the built-in wording, and prompts with curly braces are refused at startup
+- Prompt templates in configuration: the system prompt of every model-backed feature (resume parsing, skill extraction, match explanations, interview questions, assistant chat, shortlisting, email drafting and job description reviews) can be replaced through `AI_PROMPT_*` settings or `talentlens.ai.prompts.*`; blank values keep the built-in wording, and prompts with curly braces are refused at startup
 - Caching of job lookups, candidate rankings, match explanations and per-job required skills, in Redis or in memory, cleared when a job, candidate or embedding changes
 - User accounts: registration with case-insensitive unique emails and BCrypt-hashed passwords
 - JWT login: email and password exchanged for a signed, expiring access token, and the current user read back from it
@@ -236,6 +237,7 @@ Steps 3, 4 (embedding), 5, 6 and 7 (email) call OpenAI; everything else works wi
 | `GET` | `/api/v1/jobs/{jobId}/matches` | Rank candidates for the job by semantic similarity (`limit`, default 10; `minScore`) |
 | `GET` | `/api/v1/jobs/{jobId}/matches/export` | Download the ranking as a CSV file (`limit`, default 50; `minScore`) |
 | `GET` | `/api/v1/jobs/{jobId}/matches/{candidateId}/explanation` | Explain why the candidate fits the job and what is missing |
+| `GET` | `/api/v1/jobs/{jobId}/description-review` | Ask the model what is unclear, missing or exclusionary in the job description |
 | `GET` | `/api/v1/jobs/{jobId}/matches/{candidateId}/skill-gap` | Compare the job's required skills with the candidate's skills |
 | `POST` | `/api/v1/assistant/chat` | Ask the recruiter assistant a question about the candidate pool (`question`, `topK`) |
 | `POST` | `/api/v1/assistant/interview-questions` | Generate interview questions tailored to a candidate and job (`jobId`, `candidateId`, `count`) |
@@ -277,7 +279,7 @@ Every response carries an `X-Request-Id` header. Send your own (up to 64 letters
 
 Set `LOG_FORMAT=json` (or `ecs`) to write console logs as Elastic Common Schema JSON, one object per line, or `LOG_FORMAT=logstash` for the Logstash layout. The request id appears as the `requestId` field. `text` or no value keeps the plain pattern, and any other value stops the application at startup with an error naming `LOG_FORMAT`.
 
-Every call to the model provider is timed as `talentlens.ai.model.calls` (`talentlens_ai_model_calls_seconds` in Prometheus), tagged with `operation` (`skill-extraction`, `match-explanation`, `resume-parsing`, `interview-questions`, `candidate-chat`, `email-draft`, `shortlist` or `embedding`) and `outcome` (`success` or `failure`). The timer publishes histogram buckets, so latency percentiles can be computed with `histogram_quantile`. All metrics carry an `application` tag, and the standard HTTP, JVM and database pool metrics are there too. `ACTUATOR_ENDPOINTS` picks which actuator endpoints are served; set it to `health,info` to keep metrics private.
+Every call to the model provider is timed as `talentlens.ai.model.calls` (`talentlens_ai_model_calls_seconds` in Prometheus), tagged with `operation` (`skill-extraction`, `match-explanation`, `resume-parsing`, `interview-questions`, `candidate-chat`, `email-draft`, `shortlist`, `job-review` or `embedding`) and `outcome` (`success` or `failure`). The timer publishes histogram buckets, so latency percentiles can be computed with `histogram_quantile`. All metrics carry an `application` tag, and the standard HTTP, JVM and database pool metrics are there too. `ACTUATOR_ENDPOINTS` picks which actuator endpoints are served; set it to `health,info` to keep metrics private.
 
 For orchestrators such as Kubernetes, `/actuator/health/liveness` reports only the application's own state, so a database outage does not get the container restarted, while `/actuator/health/readiness` also includes the database and answers `503` with `OUT_OF_SERVICE` or `DOWN` when the instance should not receive traffic. Both list the checks they ran under `components`.
 
@@ -444,6 +446,13 @@ curl -OJ localhost:8080/api/v1/jobs/1/matches/export
 curl localhost:8080/api/v1/jobs/1/matches/3/explanation
 ```
 
+`GET /api/v1/jobs/{jobId}/description-review` asks the chat model to review a job's title, location, minimum experience and description before the job is published. It returns the job's `title`, a short `summary`, and three lists: `unclear` (vague or ambiguous wording, quoted, with what is unclear), `missing` (information candidates usually expect, such as responsibilities, required versus preferred skills or the working arrangement) and `exclusionary` (wording that may put off qualified applicants, such as gendered or age-related terms, quoted with a more inclusive alternative). Empty lists mean nothing was found. Nothing is stored; edit the job to act on the review. Unknown or deleted jobs return `404` and a model failure returns `503`. The review is not cached, so each call asks the model again. The endpoint is rate limited with the other AI endpoints and needs a staff token when `AUTH_ENFORCED=true`.
+
+```bash
+curl localhost:8080/api/v1/jobs/1/description-review
+# {"jobId":1,"title":"Backend Engineer","summary":"Clear on the stack, vague on the role.","unclear":["\"own the platform\" does not say what the role is responsible for"],"missing":["Working arrangement"],"exclusionary":[]}
+```
+
 `GET /api/v1/jobs/{jobId}/matches/{candidateId}/skill-gap` lists the skills the job requires (`requiredSkills`, extracted from the job by the chat model) and splits them into those on the candidate's parsed profile (`matchedSkills`) and those that are not (`missingSkills`). Skills the candidate has that the job does not ask for are in `additionalSkills`. Skills are compared ignoring case, spaces, hyphens, underscores and dots, so `Spring-Boot` matches `SpringBoot` and `Node.js` matches `NodeJS`, while `C`, `C++` and `C#` stay distinct. `coverage` is the share of required skills the candidate has, from 0 to 1, or `null` when the job names none. The report also compares the job's `requiredExperienceYears` with the candidate's `candidateExperienceYears`; `meetsExperience` is `null` when either is unknown. The candidate's resume must be parsed first, otherwise the endpoint returns `409`; a model failure returns `503`. The required skills are extracted once per job and cached, so reports for other candidates on the same job reuse them until the job is updated.
 
 ```bash
@@ -494,7 +503,7 @@ curl localhost:8080/api/v1/auth/me -H "Authorization: Bearer $TOKEN"
 
 After `LOGIN_MAX_ATTEMPTS` failed logins in a row for one email (default 5), that email is locked out for `LOGIN_LOCKOUT` (default `15m`): every login for it, even with the right password, returns `429` with a `Retry-After` header giving the seconds left. Unknown emails are counted the same way, failures older than the lockout period are forgotten, and a successful login clears the count. The counts are kept in memory per instance and reset on restart. Set `LOGIN_MAX_ATTEMPTS=0` to turn the throttle off.
 
-Every endpoint that calls the model or the embedding store (`/api/v1/assistant/**`, matches, explanations, skill gaps, the ranking export, single and batch embedding, and resume parsing) is rate limited per client, keyed by the remote address. A client may make `AI_RATE_LIMIT_REQUESTS` such calls (default 30) per `AI_RATE_LIMIT_WINDOW` (default `1m`); further calls in that window return `429` with a `Retry-After` header giving the seconds until it ends. Other endpoints are not limited. The counts are kept in memory per instance and reset on restart; behind a reverse proxy, let the proxy pass the client address (for example with `server.forward-headers-strategy=native`). Set `AI_RATE_LIMIT_REQUESTS=0` to turn the limit off.
+Every endpoint that calls the model or the embedding store (`/api/v1/assistant/**`, matches, explanations, skill gaps, job description reviews, the ranking export, single and batch embedding, and resume parsing) is rate limited per client, keyed by the remote address. A client may make `AI_RATE_LIMIT_REQUESTS` such calls (default 30) per `AI_RATE_LIMIT_WINDOW` (default `1m`); further calls in that window return `429` with a `Retry-After` header giving the seconds until it ends. Other endpoints are not limited. The counts are kept in memory per instance and reset on restart; behind a reverse proxy, let the proxy pass the client address (for example with `server.forward-headers-strategy=native`). Set `AI_RATE_LIMIT_REQUESTS=0` to turn the limit off.
 
 Calls to the model provider (chat and embeddings) are retried when they hit a rate limit, a server error, a connection failure or a timeout. A call is tried up to `AI_RETRY_MAX_ATTEMPTS` times in total (default 3), waiting `AI_RETRY_INITIAL_BACKOFF` (default `2s`) before the first retry and multiplying the wait by `AI_RETRY_MULTIPLIER` (default `2.0`) each time, up to `AI_RETRY_MAX_BACKOFF` (default `30s`). Client errors such as an invalid API key are not retried. Each attempt may take `AI_CONNECT_TIMEOUT` (default `10s`) to connect and `AI_READ_TIMEOUT` (default `60s`) to answer. Every failed attempt is logged as a warning; when all attempts fail, the endpoint answers `503` as before. Set `AI_RETRY_MAX_ATTEMPTS=1` to turn retries off.
 
@@ -591,6 +600,7 @@ src/main/java/com/talentlens
 | `AI_PROMPT_CANDIDATE_CHAT` | built-in | System prompt for the recruiter assistant chat |
 | `AI_PROMPT_SHORTLIST` | built-in | System prompt for the shortlisting agent |
 | `AI_PROMPT_EMAIL_DRAFT` | built-in | System prompt for the email drafting agent |
+| `AI_PROMPT_JOB_REVIEW` | built-in | System prompt for job description reviews |
 | `NOTIFICATION_SUBJECT_TEMPLATE` | `Your application for {jobTitle}` | Subject of stage-change messages |
 | `NOTIFICATION_BODY_TEMPLATE` | `Hi {candidateName}, your application for {jobTitle} has moved from {fromStage} to {toStage}.` | Body of stage-change messages, unless a per-stage template under `talentlens.notifications.templates.stages[STAGE]` applies |
 | `NOTIFICATION_WEBHOOK_URL` | none | POST stage changes as JSON to this URL; empty turns the webhook sender off |
