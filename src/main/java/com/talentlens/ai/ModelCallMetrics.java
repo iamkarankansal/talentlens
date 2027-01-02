@@ -23,6 +23,7 @@ public class ModelCallMetrics {
     public static final String CANDIDATE_CHAT = "candidate-chat";
     public static final String EMAIL_DRAFT = "email-draft";
     public static final String SHORTLIST = "shortlist";
+    public static final String JOB_REVIEW = "job-review";
     public static final String EMBEDDING = "embedding";
 
     private final MeterRegistry registry;

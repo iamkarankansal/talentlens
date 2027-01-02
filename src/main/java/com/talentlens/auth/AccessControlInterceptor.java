@@ -27,7 +27,7 @@ public class AccessControlInterceptor implements HandlerInterceptor {
 
     /** Endpoints that call the model or the embedding store, including the read-only ones. */
     private static final List<String> AI_PATHS = List.of("/api/v1/assistant/**", "/api/v1/jobs/*/matches",
-            "/api/v1/jobs/*/matches/**");
+            "/api/v1/jobs/*/matches/**", "/api/v1/jobs/*/description-review");
 
     /** Bulk downloads and lookups of candidate contact details, staff only even though they are reads. */
     private static final List<String> EXPORT_PATHS = List.of("/api/v1/candidates/export",

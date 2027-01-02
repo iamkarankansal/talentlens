@@ -75,6 +75,7 @@ talentlens:
       candidate-chat: ${AI_PROMPT_CANDIDATE_CHAT:}
       shortlist: ${AI_PROMPT_SHORTLIST:}
       email-draft: ${AI_PROMPT_EMAIL_DRAFT:}
+      job-review: ${AI_PROMPT_JOB_REVIEW:}
     rate-limit:
       # AI calls one client (by remote address) may make per window. 0 turns the limit off.
       requests: ${AI_RATE_LIMIT_REQUESTS:30}
