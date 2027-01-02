@@ -127,6 +127,7 @@ class AccessControlApiTests {
                 .isTrue();
         assertThat(interceptor.requiresStaff("GET", "/api/v1/candidates/export")).isTrue();
         assertThat(interceptor.requiresStaff("GET", "/api/v1/candidates/duplicates")).isTrue();
+        assertThat(interceptor.requiresStaff("GET", "/api/v1/jobs/3/description-review")).isTrue();
         assertThat(interceptor.requiresStaff("GET", "/actuator/health")).isFalse();
     }
 

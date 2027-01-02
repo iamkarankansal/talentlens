@@ -15,7 +15,7 @@ class PromptTemplatePropertiesTests {
 
     @Test
     void fallsBackToTheBuiltInPromptsWhenNothingIsConfigured() {
-        PromptTemplateProperties prompts = new PromptTemplateProperties(null, "  ", null, null, null, null, "");
+        PromptTemplateProperties prompts = new PromptTemplateProperties(null, "  ", null, null, null, null, "", null);
 
         assertThat(prompts.resumeParsing()).isEqualTo(PromptTemplateProperties.DEFAULT_RESUME_PARSING);
         assertThat(prompts.skillExtraction()).isEqualTo(PromptTemplateProperties.DEFAULT_SKILL_EXTRACTION);
@@ -24,12 +24,13 @@ class PromptTemplatePropertiesTests {
         assertThat(prompts.candidateChat()).isEqualTo(PromptTemplateProperties.DEFAULT_CANDIDATE_CHAT);
         assertThat(prompts.shortlist()).isEqualTo(PromptTemplateProperties.DEFAULT_SHORTLIST);
         assertThat(prompts.emailDraft()).isEqualTo(PromptTemplateProperties.DEFAULT_EMAIL_DRAFT);
+        assertThat(prompts.jobReview()).isEqualTo(PromptTemplateProperties.DEFAULT_JOB_REVIEW);
     }
 
     @Test
     void keepsConfiguredPrompts() {
         PromptTemplateProperties prompts =
-                new PromptTemplateProperties(null, null, "Explain the fit in one sentence.", null, null, null, null);
+                new PromptTemplateProperties(null, null, "Explain the fit in one sentence.", null, null, null, null, null);
 
         assertThat(prompts.matchExplanation()).isEqualTo("Explain the fit in one sentence.");
         assertThat(prompts.resumeParsing()).isEqualTo(PromptTemplateProperties.DEFAULT_RESUME_PARSING);
@@ -37,7 +38,8 @@ class PromptTemplatePropertiesTests {
 
     @Test
     void rejectsPromptsWithCurlyBraces() {
-        assertThatThrownBy(() -> new PromptTemplateProperties(null, null, null, null, "Answer {question}", null, null))
+        assertThatThrownBy(() ->
+                new PromptTemplateProperties(null, null, null, null, "Answer {question}", null, null, null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("talentlens.ai.prompts.candidate-chat");
     }
@@ -48,7 +50,7 @@ class PromptTemplatePropertiesTests {
         when(builder.defaultSystem(anyString())).thenReturn(builder);
         when(builder.build()).thenReturn(mock(ChatClient.class));
         PromptTemplateProperties prompts =
-                new PromptTemplateProperties("Extract the resume fields only.", null, null, null, null, null, null);
+                new PromptTemplateProperties("Extract the resume fields only.", null, null, null, null, null, null, null);
 
         new LlmResumeParser(builder, new ModelCallMetrics(new SimpleMeterRegistry()), prompts);
 
